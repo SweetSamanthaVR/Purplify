@@ -1,0 +1,654 @@
+/*
+ * Purplify
+ * Copyright (c) 2026 SweetSamanthaVR
+ * SPDX-License-Identifier: MIT
+ */
+
+/* Filtering: counts, sidebar sections and promotions. */
+
+/* Elements that require JavaScript inspection receive one of these attributes. */
+[data-stc-hidden-count="true"],
+[data-stc-hidden-streamer="true"],
+[data-stc-hidden-top-nav-ad-free="true"] {
+  display: none !important;
+}
+
+/* Outrank Twitch's class-based important display rule on recognised cards. */
+:is(article, [role="article"], [data-a-target="preview-card"])[data-stc-hidden-streamer="true"] {
+  display: none !important;
+}
+
+/* Directory and Clips towers reserve space for slots with hidden cards. */
+[data-target="directory-container"] .tw-tower > [data-stc-hidden-streamer-slot="true"],
+.tw-tower > [data-a-target^="clips-card-"][data-stc-hidden-streamer-slot="true"] {
+  display: none !important;
+}
+
+/* Current stream viewer count. */
+html.stc-hide-current-stream-viewer-count [data-a-target="animated-channel-viewers-count"],
+html.stc-hide-current-stream-viewer-count [data-a-target="channel-viewers-count"] {
+  display: none !important;
+}
+
+/* Left navigation live status and viewer count. Twitch currently groups these
+   values together, so hiding the count also removes its live-status marker. */
+html.stc-hide-left-nav-viewer-count [data-a-target="side-nav-live-status"],
+html.stc-hide-left-nav-viewer-count [data-a-target="side-nav-live-status"] .tw-channel-status-indicator,
+html.stc-hide-left-nav-viewer-count [data-a-target="side-nav-live-status"] > span,
+html.stc-hide-left-nav-viewer-count [data-a-target="side-nav-live-status"] span[aria-hidden="true"] {
+  display: none !important;
+}
+
+/* Stories use a generated class name with a stable component fragment. */
+html.stc-hide-stories div[class*="storiesLeftNavSection"] {
+  display: none !important;
+}
+
+/* Twitch exposes these sidebar groups with descriptive aria-label values. */
+html.stc-hide-live-channels .side-nav-section[role="group"][aria-label="Live Channels"],
+html.stc-hide-live-channels [data-a-target="side-nav-section"][aria-label="Live Channels"] {
+  display: none !important;
+}
+
+html.stc-hide-recommended-categories .side-nav-section[role="group"][aria-label="Recommended Categories"],
+html.stc-hide-recommended-categories [data-a-target="side-nav-section"][aria-label="Recommended Categories"] {
+  display: none !important;
+}
+
+html.stc-hide-viewers-also-watch .side-nav-section[role="group"][aria-label$="Viewers Also Watch"],
+html.stc-hide-viewers-also-watch [role="group"][aria-label$="Viewers Also Watch"] {
+  display: none !important;
+}
+
+/* Twitch exposes the entire streak block as an accessibility group. Hide the
+   group directly so all at-risk streak rows disappear together. The link-level
+   selector is a narrow fallback for layouts where Twitch omits the group. */
+html.stc-hide-save-streak #side-nav [role="group"][aria-label="Watch Streaks at risk"],
+html.stc-hide-save-streak #side-nav a[aria-label^="Save your Streak"] {
+  display: none !important;
+}
+
+html.stc-hide-recent-recaps [data-stc-recap-shelf="true"] {
+  display: none !important;
+}
+
+/* Recap metadata puts the eye icon beside a paragraph containing the visible
+   count and separator, the screen-reader count, and a plain-text timestamp. */
+html.stc-hide-recap-view-counts [data-stc-recap-shelf="true"] button:has(video)
+  :is(.tw-svg:has(+ p > span[aria-hidden="true"] + span),
+      .tw-svg + p > span[aria-hidden="true"]:has(+ span),
+      .tw-svg + p > span[aria-hidden="true"] + span) {
+  display: none !important;
+}
+
+/* Browse category header counts. JavaScript marks the metadata row that
+   contains viewer and follower totals. These selectors hide both totals and
+   their separator wrappers while leaving category tags visible. */
+[data-stc-hide-browse-header-counts="true"] > :has(> p[title$=" Viewers"]),
+[data-stc-hide-browse-header-counts="true"] > :has(> p[title$=" Viewers"]) + *,
+[data-stc-hide-browse-header-counts="true"] > :has(> p[title$=" Followers"]),
+[data-stc-hide-browse-header-counts="true"] > :has(> p[title$=" Followers"]) + * {
+  display: none !important;
+}
+
+/* The menu action is owned by Purplify; no native menu markup is cloned. */
+.tw-dialog-layer [role="dialog"][aria-modal="false"] [data-popper-placement][data-stc-dismissed-stream-popover="true"] {
+  display: none !important;
+}
+
+[data-stc-hidden-streamer-menu-divider="true"] {
+  margin: 0.4rem 0;
+  border: 0;
+  border-block-start: 1px solid var(--color-border-base, rgba(127, 127, 127, 0.25));
+}
+
+[data-stc-add-hidden-streamer-action="true"] {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  width: 100%;
+  padding: 0.6rem 1rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+[data-stc-add-hidden-streamer-action="true"] .stc-hidden-streamer-menu-icon {
+  flex: 0 0 1.6rem;
+  width: 1.6rem;
+  height: 1.6rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+[data-stc-add-hidden-streamer-action="true"]:hover:not(:disabled) {
+  background: var(--color-background-interactable-hover, rgba(127, 127, 127, 0.2));
+}
+
+[data-stc-add-hidden-streamer-action="true"]:focus-visible {
+  outline: 2px solid #9146ff;
+  outline-offset: -2px;
+}
+
+[data-stc-add-hidden-streamer-action="true"]:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+/* Homepage: native content visibility and category cards. */
+
+/* Custom homepage. Native homepage content is hidden rather than removed so
+   Twitch can restore it immediately when the feature is disabled or the user
+   leaves the homepage. */
+[data-stc-custom-homepage-host="true"]
+  > :not(#stc-custom-homepage):not([data-stc-mini-player-path="true"]):not([data-stc-mini-player-root="true"]) {
+  display: none !important;
+}
+
+/* Twitch can nest its persistent mini-player inside the same branch as native
+   homepage content. Only the marked ancestor path and player root stay visible. */
+[data-stc-mini-player-path="true"] > :not([data-stc-mini-player-path="true"]):not([data-stc-mini-player-root="true"]) {
+  display: none !important;
+}
+
+[data-stc-custom-homepage-host="true"] {
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+[data-stc-mini-player-root="true"] {
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+#stc-custom-homepage {
+  display: block !important;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 2rem 2.4rem 3rem;
+  background: #0e0e10;
+  color: #efeff1;
+  font-family: Inter, Roobert, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+#stc-custom-homepage a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.stc-homepage-header {
+  margin-bottom: 1.6rem;
+}
+
+.stc-homepage-header h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+/* Wrapping flex tiles avoid an artificial column cap. Cards grow to use
+   available space but stop at 280px, so a short list stays compact. */
+.stc-home-category-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.6rem;
+  align-items: stretch;
+}
+
+.stc-home-category-tile {
+  position: relative;
+  display: flex;
+  flex: 1 1 220px;
+  box-sizing: border-box;
+  min-width: min(100%, 220px);
+  max-width: 280px;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 160px;
+  overflow: hidden;
+  padding: 1.6rem;
+  border: 1px solid #2b2b31;
+  border-radius: 10px;
+  background: #18181b;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+  transition: transform 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.stc-home-category-tile::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 3px;
+  pointer-events: none;
+  background: #9146ff;
+}
+
+.stc-home-category-tile:hover {
+  transform: translateY(-2px);
+  border-color: #6b4bb6;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+
+.stc-home-category-tile:focus-visible {
+  outline: 3px solid #9146ff;
+  outline-offset: 3px;
+}
+
+.stc-home-category-title,
+.stc-home-category-action {
+  position: relative;
+  z-index: 1;
+}
+
+.stc-home-category-title {
+  max-width: 100%;
+  color: #efeff1;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.08;
+  overflow-wrap: anywhere;
+}
+
+.stc-home-category-action {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  margin-top: 2rem;
+  color: #a970ff;
+  font-size: 14px;
+  font-weight: 600;
+  transition: transform 120ms ease, color 120ms ease;
+}
+
+.stc-home-category-tile:hover .stc-home-category-action {
+  transform: translateX(3px);
+  color: #bf94ff;
+}
+
+.stc-homepage-empty {
+  max-width: 520px;
+  padding: 2rem;
+  border: 1px solid #303036;
+  border-radius: 6px;
+  background: #18181b;
+  color: #adadb8;
+  font-size: 14px;
+}
+
+/* Homepage editor: actions, status and reorder controls. */
+
+/* Category editor stays separate from navigation links, so dragging does not
+   accidentally open the category. Buttons also allow keyboard reordering. */
+#stc-custom-homepage .stc-homepage-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+#stc-custom-homepage .stc-edit-categories,
+#stc-custom-homepage .stc-category-reorder-controls button {
+  border: 1px solid #53535f;
+  border-radius: 5px;
+  background: #242428;
+  color: #efeff1;
+  padding: 0.55rem 0.9rem;
+  cursor: pointer;
+  font: inherit;
+}
+
+#stc-custom-homepage .stc-edit-categories:hover,
+#stc-custom-homepage .stc-category-reorder-controls button:hover:not(:disabled) {
+  background: #3b3052;
+  border-color: #9146ff;
+}
+
+#stc-custom-homepage button:focus-visible {
+  outline: 3px solid #9146ff;
+  outline-offset: 2px;
+}
+
+#stc-custom-homepage .stc-category-edit-status {
+  min-height: 0;
+  margin: 0 0 0.6rem;
+  color: #adadb8;
+  font-size: 14px;
+}
+
+#stc-custom-homepage .stc-category-edit-status:empty {
+  display: none;
+}
+
+#stc-custom-homepage .stc-home-category-editing {
+  cursor: grab;
+}
+
+#stc-custom-homepage .stc-home-category-editing:active {
+  cursor: grabbing;
+}
+
+#stc-custom-homepage .stc-dragging {
+  opacity: 0.45;
+}
+
+#stc-custom-homepage .stc-category-reorder-controls {
+  display: flex;
+  position: relative;
+  z-index: 2;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+}
+
+#stc-custom-homepage .stc-category-reorder-controls button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Homepage responsive layout and motion preferences. */
+
+@media (max-width: 800px) {
+  #stc-custom-homepage {
+    padding: 1.6rem 1.4rem 2.4rem;
+  }
+
+  .stc-home-category-grid {
+    gap: 1.2rem;
+  }
+
+  .stc-home-category-tile {
+    flex-basis: 180px;
+    min-width: min(100%, 180px);
+    max-width: none;
+    min-height: 140px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stc-home-category-tile,
+  .stc-home-category-action {
+    transition: none;
+  }
+
+  .stc-home-category-tile:hover,
+  .stc-home-category-tile:hover .stc-home-category-action {
+    transform: none;
+  }
+}
+
+/* Native Twitch layout: navigation, chat and player geometry.
+   Important declarations intentionally override Twitch styles. */
+
+/* Never reverse Twitch's page row. An offline channel Home tab keeps its
+   normally off-screen chat after the channel content; player/chat views keep
+   chat beside the video. Only the relevant direct flex children are ordered. */
+[data-purplify-sidebar-branch-right="true"] {
+  order: 999 !important;
+}
+
+[data-purplify-sidebar-content-first="true"] {
+  order: -1 !important;
+}
+
+[data-purplify-sidebar-home-trailing="true"] {
+  order: 1000 !important;
+}
+
+/* Place Twitch's actual chat column before the video, not an entire page row.
+   Navigation keeps a separate order when it is positioned on the left.
+   Offline Home pages do not receive chat markers. */
+[data-purplify-chat-branch-left="true"] {
+  order: -5 !important;
+}
+
+[data-purplify-sidebar-before-chat="true"] {
+  order: -10 !important;
+}
+
+/* Twitch's beside-player chat can have an absolutely positioned column
+   inside a zero-width branch. The script measures its current width.
+   Keep Twitch's own transform, apply an independent
+   horizontal offset and shift the video-side content by the same chat width. */
+[data-purplify-absolute-chat-left="true"] {
+  translate: var(--purplify-chat-shift-x) 0 !important;
+}
+
+/* Fixed-position chat uses a separate dock. Do not move its ancestors:
+   a transformed ancestor would redefine its fixed positioning context. */
+[data-purplify-fixed-chat-left="true"] {
+  left: var(--purplify-chat-dock-left) !important;
+  right: auto !important;
+}
+
+[data-purplify-video-shifted-chat-left="true"] {
+  /* Chat is out of flow. A transform or translate only moves the content
+     visually, leaving its original width intact and pushing the opposite
+     sidebar off-screen. Reserve the chat width as a real flex margin so the
+     content column shrinks and the player can recalculate its own size. */
+  margin-left: var(--purplify-chat-dock-width) !important;
+  min-width: 0 !important;
+}
+
+/* Twitch can reserve a chat-sized gap in two ways: a right inset or an
+   explicit pixel width on the persistent player (sometimes both). Moving
+   chat left already reduces the main column's available width, so the player
+   must fill that column instead of reserving chat space a second time.
+   Scope this to the player/chat layout marked by the docking code: it must
+   not affect offline Home, native Chat Right, or the homepage mini-player. */
+[data-purplify-video-shifted-chat-left="true"] .persistent-player {
+  right: 0 !important;
+  width: 100% !important;
+}
+
+/* Theatre mode covers the sidebar. Dock chat and the fixed player against
+   the viewport so the player fills only the space to the right of chat. */
+.right-column--theatre[data-purplify-fixed-chat-left="true"] {
+  left: 0 !important;
+}
+
+[data-purplify-video-shifted-chat-left="true"] .persistent-player.persistent-player--theatre {
+  left: var(--purplify-chat-dock-width) !important;
+  width: auto !important;
+}
+
+/* Twitch also has a separate channel-root player which reserves the height of
+   the stream and determines where channel information starts. Without this,
+   the persistent player expands while its native 16:9 placeholder remains
+   narrower by the original chat width. That overlaps the content beneath it.
+   Align both native player and channel details with the already-sized main
+   branch, but never on offline Home or Chat Right. */
+[data-purplify-video-shifted-chat-left="true"] .channel-root__player--with-chat {
+  right: 0 !important;
+  width: 100% !important;
+}
+
+[data-purplify-video-shifted-chat-left="true"] .channel-info-content {
+  width: 100% !important;
+}
+
+/* On some Twitch layouts the in-flow 16:9 spacing is retained even after the
+   native player resizes. The geometry synchroniser applies only the measured
+   remaining vertical difference to channel information. The margin, unlike
+   a visual transform, reserves real space for the information underneath. */
+[data-purplify-channel-info-offset="true"] {
+  margin-top: var(--purplify-channel-info-offset, 0px) !important;
+}
+
+/* Offline channel presentation. */
+
+/* Collapse only the recognised offline banner branch. Hiding just its
+   video would leave a large background and aspect-ratio spacer behind.
+   Never apply this rule to generic live or persistent player selectors. */
+[data-purplify-offline-banner-hidden="true"] {
+  display: none !important;
+}
+
+/* Twitch can draw the offline carousel or trailer outside the banner.
+   Hide those players while the content script confirms an offline channel. */
+html.stc-hide-offline-preview :is(
+  [data-a-player-type="channel_home_carousel"],
+  [data-a-player-type="channel_trailer"],
+  .persistent-player:has([data-a-player-type="channel_home_carousel"], [data-a-player-type="channel_trailer"])
+) {
+  display: none !important;
+}
+
+/* Some offline layouts reserve hero height on the separate channel-info
+   sibling using margin-top. Hiding the hero
+   alone does not collapse that margin. Scope this override to a positively
+   identified and hidden offline player, so unknown, live and disabled layouts
+   continue to use Twitch's native spacing. */
+.channel-root__player--offline[data-purplify-offline-banner-hidden="true"] ~
+.channel-root__info--offline {
+  margin-top: 0 !important;
+}
+
+/* The offline information panel is narrower than its channel root. Match its
+   page background on the exposed edge while the offline hero is hidden. */
+.channel-root--home:not(.channel-root--live):has(
+  .channel-root__player--offline[data-purplify-offline-banner-hidden="true"]
+) {
+  background: var(--color-background-body, #0e0e10) !important;
+}
+
+/* Category-page controls. */
+
+/* Edit My Categories from Twitch's native category action row. */
+button#stc-add-homepage-category {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto !important;
+  width: max-content !important;
+  height: auto !important;
+  min-width: 18rem;
+  min-height: 3.4rem;
+  max-width: 100%;
+  margin-inline-start: 0.8rem;
+  padding: 0.65rem 1.5rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: #9146ff;
+  color: #fff;
+  font: 600 14px/1.4 Inter, Roobert, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  white-space: normal;
+  text-align: center;
+  cursor: pointer;
+}
+
+button#stc-add-homepage-category[data-category-saved="true"] {
+  background: #26262c;
+  color: #efeff1;
+}
+
+button#stc-add-homepage-category[data-category-saved="true"]:hover:not(:disabled) {
+  background: #36363e;
+}
+
+button#stc-add-homepage-category:hover:not(:disabled) {
+  background: #772ce8;
+}
+
+button#stc-add-homepage-category:focus-visible {
+  outline: 2px solid #a970ff;
+  outline-offset: 2px;
+}
+
+button#stc-add-homepage-category:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+/* The fallback wrapper already provides its own spacing. Do not add the
+   normal action-row margin a second time inside that wrapper. */
+.stc-category-save-fallback button#stc-add-homepage-category {
+  margin-inline-start: 0;
+}
+
+.stc-category-save-fallback {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: 1.2rem;
+  vertical-align: middle;
+}
+
+/* Purplify notifications share a stack so their actions remain reachable. */
+
+#stc-toast-stack {
+  position: fixed;
+  top: max(56px, 5.6rem);
+  right: 2rem;
+  z-index: 2147483000;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: min(380px, calc(100vw - 4rem));
+  pointer-events: none;
+}
+
+.stc-toast {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 1.1rem 1.6rem;
+  border: 1px solid #41414a;
+  border-left: 3px solid #9146ff;
+  border-radius: 0.6rem;
+  background: #26262c;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  color: #efeff1;
+  font: 600 14px/1.5 Inter, Roobert, "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+
+#stc-category-save-toast[data-error="true"] {
+  border-left-color: #e91916;
+}
+
+.stc-streamer-undo-toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.stc-streamer-undo-toast button {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: #772ce8;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.stc-streamer-undo-toast button:hover {
+  background: #9146ff;
+}
+
+.stc-streamer-undo-toast button:focus-visible {
+  outline: 2px solid #bf94ff;
+  outline-offset: 2px;
+}
+
+.stc-streamer-undo-toast button:disabled {
+  opacity: 0.65;
+}

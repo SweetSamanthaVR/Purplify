@@ -1,0 +1,16 @@
+{
+  "name": "purplify",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local customisation for the Twitch desktop website.",
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "devDependencies": { "playwright": "1.65.2" },
+  "scripts": {
+    "check": "node scripts/check.cjs",
+    "test": "node --test tests/*.test.cjs",
+    "test:ui": "node --test --test-concurrency=1 tests/browser/*.test.cjs",
+    "test:live": "node tests/browser/live-twitch.cjs",
+    "package": "npm run check && npm test && python scripts/package_release.py"
+  }
+}

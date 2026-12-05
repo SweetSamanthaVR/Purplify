@@ -1,0 +1,58 @@
+# Purplify 1.0.0 validation
+
+Initial compatibility checks ran on 5 December 2026 on Windows with
+Playwright 1.64.1, Google Chrome 158.0.8127.38 and Chromium 105.0.5195.19.
+
+## Automated checks
+
+| Check | Result |
+| --- | --- |
+| Manifest, version and lockfile agreement, permissions, assets, documentation links and JavaScript syntax | Passed |
+| Unit regressions | 4 passed |
+| Browser suite on Chrome 158 | 41 passed |
+| Browser suite on Chromium 105 | 41 passed using the packaged runtime and local fixtures |
+| Browser suite after updating to Playwright 1.65.2 | 41 passed on Windows with Chrome for Testing 159.0.8154.6 |
+| GitHub Actions for the private `v1.0.0` tag | Windows and Linux package checks passed. The Linux browser suite passed |
+| Release package file list, archive integrity and SHA-256 verification | Passed |
+| Fresh Chrome profile with the release extension | Popup and icon loaded, all count filters off, zero saved preferences or hidden streamers, and only the built-in categories |
+
+The browser suite exercises settings controls, keyboard focus, backups, hidden
+streamer menus, stacked Undo toasts with independent expiry and grid reflow,
+count filters, sidebar and chat placement, offline previews, and homepage
+behaviour on local fixtures. Popup rendering tests mock storage. Installed
+extension tests use real browser local storage in a temporary profile.
+
+## Live Twitch checks
+
+The four live smoke checks and the 16 additional layout checks ran on Chrome
+158 with the release extension in temporary, signed-out profiles. The live
+smoke suite was rerun on the rebuilt ZIP with `aws` as the default offline channel.
+
+| Check | Result |
+| --- | --- |
+| Hide and restore a directory card | Passed |
+| Hide two live directory cards, verify stacked Undo toasts, restore one and let the other expire | Passed using test menus on the signed-out directory |
+| Collapse hidden-streamer gaps on category and channel Clips pages and restore the clips | Passed |
+| Hide the offline banner on Home, About, Clips, Videos and Schedule and keep the VOD paused after replay attempts and reload | Passed |
+| Pause the separate AWS channel trailer while its offline banner is hidden, including after a replay attempt and reload | Passed |
+| Match the exposed offline channel edge to the page background in Twitch dark and light mode | Passed |
+| Live playback and left chat in theatre mode with collapse, reopen and resize | Passed |
+| Sidebar and chat on either side of the live player at 1280px and 1920px | All eight combinations passed |
+| Right sidebar with a left-chat preference on a compact offline Home page | Passed |
+| Category-header shortcuts on ASMR and Fortnite | Passed |
+| Custom homepage and category navigation with Twitch’s native mini-player | Passed |
+
+## Coverage limits
+
+- Chrome 105 is the manifest’s install minimum. The version-105 test used
+  Playwright’s Chromium build with local fixtures. Testing on branded Chrome
+  105 and live Twitch at that version was outside this run.
+  [Playwright’s Chromium build record](https://raw.githubusercontent.com/microsoft/playwright/v1.25.0/packages/playwright-core/browsers.json)
+- For live Twitch, use one of the two latest Chrome versions covered by
+  [Twitch’s browser support policy](https://help.twitch.tv/s/article/supported-browsers?language=en_US).
+- The temporary-profile check opens the popup document directly. The pinned
+  toolbar, native signed-in Twitch menus and enlarged display settings have
+  separate manual checks in the [release checklist](RELEASING.md#manual-browser-checks).
+- Twitch can serve different layouts by account or change them over time.
+  The [live smoke test](RELEASING.md#repeatable-live-twitch-smoke-test) can be
+  rerun against the current site.

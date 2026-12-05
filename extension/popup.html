@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Purplify</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <header class="app-header">
+      <img src="icons/icon32.png" width="25" height="25" alt="">
+      <h1>Purplify</h1>
+      <span class="app-context">Settings</span>
+    </header>
+
+    <section>
+      <h2>Viewer and view counts</h2>
+      <p class="hint">Choose which counts to hide.</p>
+
+      <label class="toggle-row master-toggle">
+        <input id="hideAllViewCounts" type="checkbox">
+        <span>Hide all viewer/view counts</span>
+      </label>
+
+      <div class="sub-options" role="group" aria-label="Individual viewer and view count options">
+        <label class="toggle-row sub-toggle">
+          <input id="hideCurrentStreamViewerCount" type="checkbox">
+          <span>Current stream viewer count</span>
+        </label>
+        <label class="toggle-row sub-toggle">
+          <input id="hideLeftNavViewerCount" type="checkbox">
+          <span>Sidebar viewer counts</span>
+        </label>
+        <label class="toggle-row sub-toggle">
+          <input id="hideBrowsePageViewerAndFollowerCounts" type="checkbox">
+          <span>Browse page viewer &amp; follower counts</span>
+        </label>
+        <label class="toggle-row sub-toggle">
+          <input id="hideBrowseDirectoryViewerCounts" type="checkbox">
+          <span>Browse / directory stream-card viewer counts</span>
+        </label>
+        <label class="toggle-row sub-toggle">
+          <input id="hideOtherStreamCardViewerCounts" type="checkbox">
+          <span>Other stream-card viewer counts</span>
+        </label>
+        <label class="toggle-row sub-toggle">
+          <input id="hideVideoViewCounts" type="checkbox">
+          <span>Video / clip / recap view counts</span>
+        </label>
+        <label class="toggle-row sub-toggle">
+          <input id="hideOtherViewCounts" type="checkbox">
+          <span>Other viewer/view counts</span>
+        </label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Homepage</h2>
+      <label class="toggle-row">
+        <input id="replaceHomepage" type="checkbox">
+        <span>Replace Twitch homepage with my categories</span>
+      </label>
+      <p class="hint homepage-hint">Category shortcuts. No Twitch sign-in required.</p>
+
+      <form id="categoryForm" class="category-form" autocomplete="off">
+        <label class="sr-only" for="categoryNameInput">Category name</label>
+        <input
+          id="categoryNameInput"
+          type="text"
+          maxlength="80"
+          spellcheck="false"
+          placeholder="Category name, e.g. ASMR"
+          aria-describedby="categoryMessage"
+        >
+        <label class="sr-only" for="categorySlugInput">Category slug or Twitch URL</label>
+        <div class="add-row">
+          <input
+            id="categorySlugInput"
+            type="text"
+            maxlength="250"
+            spellcheck="false"
+            placeholder="Optional slug or category URL"
+            aria-describedby="categoryMessage"
+          >
+          <button type="submit">Add</button>
+        </div>
+      </form>
+
+      <p class="hint reorder-hint">Use the arrows to reorder categories, or drag tiles on your homepage.</p>
+      <p id="categoryMessage" class="message" role="status" aria-live="polite"></p>
+      <div id="categoryEmptyState" class="empty">No homepage categories.</div>
+      <ul id="categoryList" class="category-list" aria-label="Homepage categories"></ul>
+    </section>
+
+    <section>
+      <h2>Sidebar</h2>
+      <p class="hint">Position Twitch's sidebar on either side.</p>
+      <div class="position-options" role="group" aria-label="Sidebar position">
+        <label><input type="radio" name="sidebarPosition" value="left" checked> Left</label>
+        <label><input type="radio" name="sidebarPosition" value="right"> Right</label>
+      </div>
+      <h3 class="subheading">Hide sidebar content</h3>
+      <label class="toggle-row">
+        <input id="hideStories" type="checkbox">
+        <span>Hide stories</span>
+      </label>
+      <label class="toggle-row">
+        <input id="hideLiveChannels" type="checkbox">
+        <span>Hide live channels</span>
+      </label>
+      <label class="toggle-row">
+        <input id="hideRecommendedCategories" type="checkbox">
+        <span>Hide recommended categories</span>
+      </label>
+      <label class="toggle-row">
+        <input id="hideViewersAlsoWatch" type="checkbox">
+        <span>Hide viewers also watch</span>
+      </label>
+      <label class="toggle-row">
+        <input id="hideSaveYourStreak" type="checkbox">
+        <span>Hide save your streak</span>
+      </label>
+    </section>
+
+    <section>
+      <h2>Stream chat</h2>
+      <p class="hint">Position chat beside the video when a player is open.</p>
+      <div class="position-options" role="group" aria-label="Stream chat position">
+        <label><input type="radio" name="chatPosition" value="left"> Left</label>
+        <label><input type="radio" name="chatPosition" value="right" checked> Right</label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Browse pages</h2>
+      <label class="toggle-row">
+        <input id="hideRecentRecaps" type="checkbox">
+        <span>Hide Recent Recaps</span>
+      </label>
+    </section>
+
+    <section>
+      <h2>Channel pages</h2>
+      <label class="toggle-row">
+        <input id="hideOfflineChannelBanner" type="checkbox">
+        <span>Hide offline channel banner</span>
+      </label>
+      <p class="hint">Hide the banner and featured video on offline channel tabs. The player takes over when the channel goes live.</p>
+    </section>
+
+    <section>
+      <h2>Top navigation</h2>
+      <label class="toggle-row">
+        <input id="hideTopNavAdFree" type="checkbox">
+        <span>Hide "Try 1-Month Ad-Free"</span>
+      </label>
+    </section>
+
+    <section>
+      <h2 class="heading-with-count">Hidden streamers <span id="hiddenStreamerCount" class="section-count" aria-live="polite" aria-atomic="true">0 hidden</span></h2>
+      <p class="hint">Hide streamers from navigation and listings. You can also use a stream card's three-dot menu.</p>
+
+      <form id="streamerForm" autocomplete="off">
+        <label class="sr-only" for="streamerInput">Twitch username</label>
+        <div class="add-row">
+          <input
+            id="streamerInput"
+            type="text"
+            maxlength="25"
+            spellcheck="false"
+            placeholder="Twitch username"
+            aria-describedby="message"
+          >
+          <button type="submit">Add</button>
+        </div>
+      </form>
+
+      <p id="message" class="message" role="status" aria-live="polite"></p>
+      <div id="emptyState" class="empty">No hidden streamers.</div>
+      <div id="streamerSearchControls" class="streamer-search" hidden>
+        <label for="streamerSearchInput">Search hidden streamers</label>
+        <input id="streamerSearchInput" type="search" placeholder="Search usernames" autocomplete="off" spellcheck="false" aria-controls="streamerList" aria-describedby="hiddenStreamerCount">
+      </div>
+      <ul id="streamerList" aria-label="Hidden streamers, newest first"></ul>
+      <button id="showMoreStreamers" class="secondary show-more" type="button" hidden>Show More</button>
+    </section>
+
+    <section>
+      <h2>Settings backup</h2>
+      <p class="hint">Save or restore your settings as a JSON file.</p>
+      <div class="backup-actions">
+        <button id="exportSettings" type="button" class="secondary">Export settings</button>
+        <button id="importSettings" type="button" class="secondary">Import settings</button>
+      </div>
+      <input id="importSettingsFile" class="sr-only" type="file" accept="application/json,.json">
+      <p id="backupMessage" class="message backup-message" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+
+  <script src="popup.js"></script>
+</body>
+</html>

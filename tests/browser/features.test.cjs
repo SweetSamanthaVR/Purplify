@@ -1,0 +1,484 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { after, before, test } = require('node:test');
+const { chromium } = require('playwright');
+const { expect } = require('playwright/test');
+const { offlineCheck, directoryCheck, findPlayingChannel, Unavailable, LayoutChanged } = require('./live-twitch.cjs');
+
+const twitch = 'https://www.twitch.tv';
+const extension = path.resolve(__dirname, '../../extension');
+const countCases = [
+  ['hideCurrentStreamViewerCount', '/example', ['#current-count']],
+  ['hideLeftNavViewerCount', '/example', ['#side-count']],
+  ['hideBrowsePageViewerAndFollowerCounts', '/directory/all', ['#category-viewers', '#category-followers', '#separator']],
+  ['hideBrowseDirectoryViewerCounts', '/directory/all', ['#card-viewers']],
+  ['hideOtherStreamCardViewerCounts', '/example', ['#card-viewers']],
+  ['hideVideoViewCounts', '/example', ['#video-views']],
+  ['hideOtherViewCounts', '/example', ['#other-views']]
+];
+const sidebarCases = [
+  ['hideStories', '#stories'],
+  ['hideLiveChannels', '#live'],
+  ['hideRecommendedCategories', '#recommended'],
+  ['hideViewersAlsoWatch', '#also-watch'],
+  ['hideSaveYourStreak', '#streak'],
+  ['hideTopNavAdFree', '#promo']
+];
+
+const channelPage = `<!doctype html>
+  <style>
+    #layout { display: flex; }
+    #side-nav { width: 200px; }
+    main { flex: 1; }
+    #chat-room { width: 220px; }
+  </style>
+  <button id="promo">Try 1-Month Ad-Free</button><button id="search">Search</button>
+  <div id="layout">
+    <nav id="side-nav">
+      <div id="side-count" data-a-target="side-nav-live-status">41 viewers</div>
+      <div id="stories" class="storiesLeftNavSection">Stories</div>
+      <div id="live" class="side-nav-section" role="group" aria-label="Live Channels">Live Channels</div>
+      <div id="recommended" class="side-nav-section" role="group" aria-label="Recommended Categories">Recommended Categories</div>
+      <div id="also-watch" role="group" aria-label="Example Viewers Also Watch">Viewers Also Watch</div>
+      <div id="streak" role="group" aria-label="Watch Streaks at risk">Save your Streak</div>
+      <div id="followed">Followed Channels</div>
+      <a class="side-nav-card" href="/example">Example</a>
+      <a class="side-nav-card" href="/neighbour">Neighbour</a>
+    </nav>
+    <main>
+      <div id="current-count" data-a-target="animated-channel-viewers-count">123</div>
+      <div class="video-player">Video</div>
+      <div><div><p id="category-viewers" title="100 Viewers">100 Viewers</p></div>
+        <div id="separator">·</div><div><p id="category-followers" title="250 Followers">250 Followers</p></div>
+        <div>·</div><div id="category-tag">Category tag</div></div>
+      <div id="card-viewers" class="tw-media-card-stat">79 viewers</div>
+      <div id="video-views" class="tw-media-card-stat">62 views</div>
+      <p id="other-views">987 views</p>
+    </main>
+    <aside id="chat-room"><p id="chat-message" data-a-target="chat-line-message">200 views</p></aside>
+  </div>`;
+
+let context;
+let scratch;
+let popupUrl;
+
+before(async () => {
+  scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'purplify-features-'));
+  context = await chromium.launchPersistentContext(scratch, {
+    executablePath: process.env.CHROME_EXECUTABLE || chromium.executablePath(),
+    headless: true,
+    ignoreDefaultArgs: ['--disable-extensions'],
+    args: ['--enable-unsafe-extension-debugging'],
+    viewport: { width: 1280, height: 800 }
+  });
+  const session = await context.browser().newBrowserCDPSession();
+  try {
+    const { id } = await session.send('Extensions.loadUnpacked', { path: extension });
+    popupUrl = `chrome-extension://${id}/popup.html`;
+  } finally {
+    await session.detach();
+  }
+});
+
+after(async () => {
+  try {
+    await context?.close();
+  } finally {
+    if (scratch) fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+async function setup(t, fixture = () => channelPage) {
+  const popup = await context.newPage();
+  const page = await context.newPage();
+  const errors = [];
+  for (const tab of [page, popup]) tab.on('pageerror', error => errors.push(error.message));
+  t.after(async () => {
+    await Promise.all([page.close(), popup.close()]);
+    assert.deepEqual(errors, [], 'Uncaught browser errors');
+  });
+  await popup.goto(popupUrl);
+  await popup.evaluate(() => chrome.storage.local.clear());
+  await popup.reload();
+  await expect(popup.locator('#categoryList li').first()).toBeVisible();
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.protocol === 'chrome-extension:' && url.host === new URL(popupUrl).host) {
+      return route.continue();
+    }
+    if (url.origin !== twitch || !route.request().isNavigationRequest()) return route.abort();
+    const body = fixture(url.pathname);
+    if (body === null) return route.fulfill({ status: 503 });
+    return route.fulfill({ contentType: 'text/html', body });
+  });
+  return { popup, page };
+}
+
+for (const [id, pathname, selectors] of countCases) {
+  test(`count filter starts off and can be toggled ${id}`, async t => {
+    const { popup, page } = await setup(t);
+    await page.goto(twitch + pathname);
+    const control = popup.locator(`#${id}`);
+    await expect(control).not.toBeChecked();
+    for (const selector of selectors) await expect(page.locator(selector)).toBeVisible();
+    await control.check();
+    for (const selector of selectors) await expect(page.locator(selector)).toBeHidden();
+    await expect(popup.locator('#hideAllViewCounts')).toHaveJSProperty('indeterminate', true);
+    await expect(page.locator('#category-tag')).toBeVisible();
+    await expect(page.locator('#chat-message')).toBeVisible();
+    await popup.reload();
+    await expect(control).toBeChecked();
+    await expect(popup.locator('#hideAllViewCounts')).toHaveJSProperty('indeterminate', true);
+    await control.uncheck();
+    for (const selector of selectors) await expect(page.locator(selector)).toBeVisible();
+  });
+}
+
+test('a fresh install leaves counts visible until the master switch is enabled', async t => {
+  const { popup, page } = await setup(t);
+  await page.goto(twitch + '/example');
+  const master = popup.locator('#hideAllViewCounts');
+  const selectors = ['#current-count', '#side-count', '#card-viewers', '#video-views', '#other-views'];
+  await expect(master).not.toBeChecked();
+  await expect(master).toHaveJSProperty('indeterminate', false);
+  for (const [id] of countCases) await expect(popup.locator(`#${id}`)).not.toBeChecked();
+  for (const selector of selectors) await expect(page.locator(selector)).toBeVisible();
+  await master.check();
+  for (const selector of selectors) await expect(page.locator(selector)).toBeHidden();
+  await popup.reload();
+  await page.reload();
+  await expect(master).toBeChecked();
+  for (const [id] of countCases) await expect(popup.locator(`#${id}`)).toBeChecked();
+  for (const selector of selectors) await expect(page.locator(selector)).toBeHidden();
+  await master.uncheck();
+  await expect(master).not.toBeChecked();
+  for (const selector of selectors) await expect(page.locator(selector)).toBeVisible();
+});
+
+for (const [id, selector] of sidebarCases) {
+  test(`navigation filter applies and restores ${id}`, async t => {
+    const { popup, page } = await setup(t);
+    await page.goto(twitch + '/example');
+    const control = popup.locator(`#${id}`);
+    await expect(control).not.toBeChecked();
+    await expect(page.locator(selector)).toBeVisible();
+    await control.check();
+    await expect(page.locator(selector)).toBeHidden();
+    await expect(page.locator('#followed')).toBeVisible();
+    await expect(page.locator('#search')).toBeVisible();
+    await control.uncheck();
+    await expect(page.locator(selector)).toBeVisible();
+  });
+}
+
+test('sidebar and chat can move independently to either side of the player', async t => {
+  const { popup, page } = await setup(t);
+  await page.goto(twitch + '/example');
+  const order = () => page.evaluate(() => ['#side-nav', 'main', '#chat-room']
+    .sort((a, b) => document.querySelector(a).getBoundingClientRect().left -
+      document.querySelector(b).getBoundingClientRect().left));
+  const position = (name, side) => popup.locator(`input[name="${name}"][value="${side}"]`).check();
+  await expect.poll(order).toEqual(['#side-nav', 'main', '#chat-room']);
+  await position('sidebarPosition', 'right');
+  await expect.poll(order).toEqual(['main', '#chat-room', '#side-nav']);
+  await position('chatPosition', 'left');
+  await expect.poll(order).toEqual(['#chat-room', 'main', '#side-nav']);
+  await position('sidebarPosition', 'left');
+  await expect.poll(order).toEqual(['#side-nav', '#chat-room', 'main']);
+  await position('chatPosition', 'right');
+  await expect.poll(order).toEqual(['#side-nav', 'main', '#chat-room']);
+});
+
+test('popup hides Recent Recaps without hiding the live channel shelf', async t => {
+  const { popup, page } = await setup(t, () => `<main>
+    <section><div><h2>Recent Recaps</h2></div>
+      <div class="preview-card-carousel"><button>Sample recap</button></div></section>
+    <section><h2>Live channels</h2><article>Sample live stream</article></section>
+  </main>`);
+  await page.goto(twitch + '/directory/category/art');
+  const hideRecaps = popup.getByRole('checkbox', { name: 'Hide Recent Recaps' });
+  const recap = page.getByRole('button', { name: 'Sample recap' });
+  await expect(recap).toBeVisible();
+  await hideRecaps.check();
+  await expect(recap).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Recent Recaps' })).toBeHidden();
+  await expect(page.getByText('Sample live stream')).toBeVisible();
+  await page.reload();
+  await expect(recap).toBeHidden();
+  await hideRecaps.uncheck();
+  await expect(recap).toBeVisible();
+});
+
+test('popup adds a streamer to the hidden list, hides their sidebar card and restores it on removal', async t => {
+  const { popup, page } = await setup(t);
+  await page.goto(twitch + '/example');
+  const form = popup.locator('#streamerForm');
+  const add = async value => {
+    await form.getByRole('textbox').fill(value);
+    await form.getByRole('button', { name: 'Add' }).click();
+  };
+  const hidden = page.locator('a[href="/example"]');
+  await expect(hidden).toBeVisible();
+  await add('not a username');
+  await expect(popup.getByText('Use only letters, numbers and underscores.')).toBeVisible();
+  await add('@Example');
+  await expect(hidden).toBeHidden();
+  await expect(page.getByRole('link', { name: 'Neighbour' })).toBeVisible();
+  await add('example');
+  await expect(popup.getByText('That streamer is already hidden.')).toBeVisible();
+  await popup.reload();
+  const remove = popup.getByRole('button', { name: 'Remove example', exact: true });
+  await remove.click();
+  await expect(hidden).toBeVisible();
+});
+
+test('hidden Twitch clips release their grid slots and unhidden clips restore them', async t => {
+  const { popup, page } = await setup(t, pathname => `<!doctype html>
+    <style>
+      .tw-tower { display: flex; flex-wrap: wrap; width: 600px; }
+      .tw-tower > div { flex: 0 0 200px; min-height: 40px; }
+    </style>
+    <main ${pathname.startsWith('/directory/') ? 'data-a-target="clips-scroller"' : ''}>
+      <h1>Popular Clips</h1>
+      <div class="tw-tower">
+        <div data-a-target="clips-card-0"><div><article>
+          <a data-a-target="preview-card-image-link" href="/example/clip/FirstClip">First clip</a>
+          <a data-a-target="preview-card-channel-link" href="/example">Example</a>
+          <a data-a-target="preview-card-clip-curator-link" href="/editor">Clipped by Editor</a>
+        </article></div></div>
+        <div data-a-target="clips-card-1"><div><article>
+          <a data-a-target="preview-card-image-link" href="/neighbour/clip/SecondClip">Second clip</a>
+          <a data-a-target="preview-card-channel-link" href="/neighbour">Neighbour</a>
+        </article></div></div>
+      </div>
+    </main>`);
+  const first = page.locator('[data-a-target="clips-card-0"]');
+  const second = page.locator('[data-a-target="clips-card-1"]');
+  const form = popup.locator('#streamerForm');
+  for (const route of ['/directory/category/asmr/clips?range=7d', '/example/clips?range=30d']) {
+    await page.goto(twitch + route);
+    const firstX = (await first.boundingBox()).x;
+    const secondX = (await second.boundingBox()).x;
+    assert.ok(secondX > firstX);
+    await form.getByRole('textbox').fill('example');
+    await form.getByRole('button', { name: 'Add' }).click();
+    await expect(first.locator('article')).toBeHidden();
+    await expect(first).toBeHidden();
+    await expect.poll(async () => (await second.boundingBox())?.x).toBe(firstX);
+    await expect(page.getByRole('heading', { name: 'Popular Clips' })).toBeVisible();
+    await popup.getByRole('button', { name: 'Remove example', exact: true }).click();
+    await expect(first).toBeVisible();
+    await expect.poll(async () => (await second.boundingBox())?.x).toBe(secondX);
+  }
+});
+
+test('offline banner and VOD collapse together and the edge matches the page', async t => {
+  const { popup, page } = await setup(t, pathname => {
+    if (pathname === '/videos/123') {
+      return '<main><video data-a-player-type="video">Regular VOD</video></main>';
+    }
+    return `<!doctype html>
+      <style>
+        html { --color-background-base: #18181b; --color-background-body: #0e0e10; }
+        html.light { --color-background-base: #ffffff; --color-background-body: #f7f7f8; }
+        .channel-root { background: #332043; }
+        #offline-channel-main-content {
+          width: calc(100% - 50px);
+          background: var(--color-background-body);
+        }
+      </style>
+      <main>
+        <div class="persistent-player" style="position:absolute;top:20px;width:360px;height:200px;background:black">
+          <div data-a-player-type="channel_home_carousel"><video></video><button>Play preview</button></div>
+        </div>
+        <div class="channel-root channel-root--home">
+          <div class="channel-root__player channel-root__player--offline" style="position:absolute;height:280px;width:100%">Banner</div>
+          <div class="channel-root__info--offline" style="margin-top:280px">
+            <section id="offline-channel-main-content">
+              <h1 data-target="channel-header-right">Channel profile</h1>
+              <a href="/videos/123">Recent broadcast</a>
+            </section>
+          </div>
+        </div>
+        <div class="persistent-player"><div data-a-player-type="site_mini">Mini-player</div></div>
+      </main>`;
+  });
+  await page.goto(twitch + '/example/');
+  const control = popup.getByRole('checkbox', { name: 'Hide offline channel banner' });
+  const banner = page.locator('.channel-root__player--offline');
+  const carousel = page.locator('.persistent-player:has([data-a-player-type="channel_home_carousel"])');
+  const profile = page.locator('.channel-root__info--offline');
+  const channelRoot = page.locator('.channel-root');
+  await expect(banner).toBeVisible();
+  await expect(carousel).toBeVisible();
+  await expect(channelRoot).toHaveCSS('background-color', 'rgb(51, 32, 67)');
+  await control.check();
+  await expect(banner).toBeHidden();
+  await expect(carousel).toBeHidden();
+  await expect(profile).toHaveCSS('margin-top', '0px');
+  await expect(channelRoot).toHaveCSS('background-color', 'rgb(14, 14, 16)');
+  await page.locator('html').evaluate(html => html.classList.add('light'));
+  await expect(channelRoot).toHaveCSS('background-color', 'rgb(247, 247, 248)');
+  await expect(page.getByRole('link', { name: 'Recent broadcast' })).toBeVisible();
+  await expect(page.getByText('Mini-player')).toBeVisible();
+  await page.reload();
+  await expect(banner).toBeHidden();
+  await expect(carousel).toBeHidden();
+  for (const tab of ['/about', '/clips?range=30d', '/videos', '/schedule']) {
+    await page.goto(twitch + '/example' + tab);
+    await expect(banner).toBeHidden();
+    await expect(profile).toHaveCSS('margin-top', '0px');
+    await expect(page.getByRole('link', { name: 'Recent broadcast' })).toBeVisible();
+  }
+  await control.uncheck();
+  await expect(banner).toBeVisible();
+  await expect(carousel).toBeVisible();
+  await expect(profile).toHaveCSS('margin-top', '280px');
+  await expect(channelRoot).toHaveCSS('background-color', 'rgb(51, 32, 67)');
+  await control.check();
+  await page.goto(twitch + '/videos/123');
+  await expect(page.locator('video')).toBeVisible();
+});
+
+test('channel going live in place releases the offline banner and allows playback', async t => {
+  const { popup, page } = await setup(t, () => `<!doctype html>
+    <main><div class="channel-root channel-root--home">
+      <div class="channel-root__player--offline" style="width:480px;height:270px">
+        <div data-a-player-type="channel_home_carousel"><video muted></video></div>
+      </div>
+      <div class="channel-root__info--offline"><section id="offline-channel-main-content">Profile</section></div>
+    </div></main>`);
+  await popup.getByRole('checkbox', { name: 'Hide offline channel banner' }).check();
+  await page.goto(twitch + '/example');
+  const video = page.locator('video');
+  await expect(video).toBeHidden();
+  await page.locator('.channel-root').evaluate(root => {
+    // Twitch can change modes before it remounts its controls or updates the player type.
+    root.classList.replace('channel-root--home', 'channel-root--live');
+  });
+  await expect(video).toBeVisible();
+  await video.evaluate(async player => {
+    player.parentElement.setAttribute('data-a-player-type', 'site');
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    const stream = canvas.captureStream(0);
+    player.srcObject = stream;
+    const started = player.play();
+    context.fillRect(0, 0, 10, 10);
+    stream.getVideoTracks()[0].requestFrame();
+    await started;
+  });
+  await expect(video).toHaveJSProperty('paused', false);
+  await expect(popup.getByRole('checkbox', { name: 'Hide offline channel banner' })).toBeChecked();
+});
+
+test('homepage can be enabled and restored while keeping Twitch’s mini-player', async t => {
+  const { popup, page } = await setup(t, () => `<main>
+    <div id="native-home">Native homepage</div>
+    <div><div id="recommendations">Recommendations</div><div data-a-player-type="site_mini">Mini-player</div></div>
+  </main>`);
+  await page.goto(twitch + '/');
+  const custom = popup.locator('#replaceHomepage');
+  await expect(page.locator('#native-home')).toBeVisible();
+  await custom.check();
+  await expect(page.getByRole('heading', { name: 'My Categories' })).toBeVisible();
+  await expect(page.locator('#native-home')).toBeHidden();
+  await expect(page.locator('#recommendations')).toBeHidden();
+  await expect(page.getByText('Mini-player')).toBeVisible();
+  await custom.uncheck();
+  await expect(page.locator('#native-home')).toBeVisible();
+  await expect(page.locator('#recommendations')).toBeVisible();
+});
+
+test('homepage categories can be added, dragged into order, opened and removed', async t => {
+  const { popup, page } = await setup(t, pathname => pathname === '/' ? `<!doctype html>
+    <main>Native homepage</main>
+    <script>
+      addEventListener('popstate', () => {
+        const destination = document.createElement('p');
+        destination.textContent = location.pathname;
+        document.body.append(destination);
+      });
+    </script>` : '<main>Category page</main>');
+  await page.goto(twitch + '/');
+  await popup.locator('#replaceHomepage').check();
+  const form = popup.locator('#categoryForm');
+  await form.getByRole('textbox', { name: 'Category name', exact: true }).fill('Art');
+  await form.getByRole('textbox', { name: 'Category slug or Twitch URL' }).fill(twitch + '/directory/category/art');
+  await form.getByRole('button', { name: 'Add' }).click();
+  const firstTile = page.locator('.stc-home-category-tile').first();
+  await expect(page.getByRole('link', { name: 'Open Art on Twitch' })).toBeVisible();
+  await page.getByRole('button', { name: 'Edit layout' }).click();
+  await page.getByRole('group', { name: 'Reorder Art' }).dragTo(firstTile);
+  await expect(firstTile).toHaveAccessibleName('Reorder Art');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.reload();
+  await expect(firstTile).toHaveAccessibleName('Open Art on Twitch');
+  await firstTile.click();
+  await expect(page).toHaveURL(twitch + '/directory/category/art');
+  await expect(page.getByText('/directory/category/art', { exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(firstTile).toHaveAccessibleName('Open Art on Twitch');
+  await popup.getByRole('button', { name: 'Remove Art' }).click();
+  await expect(page.getByRole('link', { name: 'Open Art on Twitch' })).toHaveCount(0);
+});
+
+test('category header adds and removes the category from the popup list', async t => {
+  const { popup, page } = await setup(t, () => `<main><h1>Art</h1>
+    <div style="display:flex"><button aria-label="Follow Art">Follow</button></div>
+  </main>`);
+  await page.goto(twitch + '/directory/category/art');
+  await page.getByRole('button', { name: 'Add Art to My Categories' }).click();
+  const removeFromPopup = popup.getByRole('button', { name: 'Remove Art' });
+  await expect(removeFromPopup).toBeVisible();
+  await page.getByRole('button', { name: 'Remove Art from My Categories' }).click();
+  await expect(removeFromPopup).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Follow Art' })).toBeVisible();
+});
+
+test('cancelling or rejecting a backup leaves stored settings and controls intact', async t => {
+  const { popup } = await setup(t);
+  const hideStories = popup.locator('#hideStories');
+  const contents = async () => {
+    const download = popup.waitForEvent('download');
+    await popup.getByRole('button', { name: 'Export settings' }).click();
+    return fs.readFileSync(await (await download).path());
+  };
+  const backup = await contents();
+  await hideStories.check();
+  const before = JSON.parse(await contents()).settings;
+  assert.equal(before.hideStories, true);
+  const picker = popup.locator('#importSettingsFile');
+  const importFile = data => picker.setInputFiles({ name: 'settings.json', mimeType: 'application/json', buffer: data });
+  popup.once('dialog', dialog => dialog.dismiss());
+  await importFile(backup);
+  await expect(popup.locator('#backupMessage')).toHaveText('Import cancelled.');
+  await expect(hideStories).toBeChecked();
+  assert.deepEqual(JSON.parse(await contents()).settings, before);
+  await importFile(Buffer.from('{invalid'));
+  await expect(popup.locator('#backupMessage')).toHaveText('The selected file is not valid JSON.');
+  await expect(hideStories).toBeChecked();
+  assert.deepEqual(JSON.parse(await contents()).settings, before);
+});
+
+for (const [name, fixture, run, expected] of [
+  ['offline channel is live', '<main id="live-channel-stream-information">Live</main>', offlineCheck, Unavailable],
+  ['offline channel has no broadcasts', '<main id="offline-channel-main-content">Profile</main>', offlineCheck, Unavailable],
+  ['offline preview markup changed', '<main id="offline-channel-main-content"><h2>Recent broadcasts</h2><video></video></main>', offlineCheck, LayoutChanged],
+  ['offline profile markup changed', '<main><h1>Channel Home</h1></main>', offlineCheck, LayoutChanged],
+  ['directory card link markup changed', '<main><article><a href="/example">Example</a></article></main>', directoryCheck, LayoutChanged],
+  ['live player markup changed', '<main id="live-channel-stream-information"><video></video></main>',
+    (page, _popup, pathname) => findPlayingChannel(page, pathname), LayoutChanged],
+  ['Twitch returned HTTP 503', null, offlineCheck, Unavailable]
+]) {
+  test(`live smoke reporting classifies ${name}`, async t => {
+    const { page } = await setup(t, () => fixture === null ? null :
+      `<button onclick="this.remove()">Reject</button>${fixture}`);
+    page.setDefaultTimeout(350);
+    await assert.rejects(() => run(page, null, '/example'), expected);
+  });
+}
