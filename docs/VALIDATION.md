@@ -1,9 +1,30 @@
-# Purplify 1.0.0 validation
+# Purplify validation
+
+## Purplify 1.1.0
+
+Checked on 8 December 2026 on Windows with Playwright 1.65.2 and Chrome
+158.0.8127.108.
+
+| Check | Result |
+| --- | --- |
+| Package validation and unit regressions | All integrity checks and 4 unit tests passed |
+| Local browser suite | 44 passed, including portrait Clips filtering and reflow, Following reflow, bonus auto-claim and settings backup compatibility |
+| Live Twitch smoke suite | 4 passed in a temporary signed-out Chrome profile with the packaged extension. The Undo check used test menus |
+| Signed-in Following Overview | Hiding two streamers moved the remaining cards left. Unhiding restored the original order |
+| Signed-in bonus Channel Points | The pending bonus remained available with auto-claim off. Twitch credited +50 points after enabling it with 7TV disabled |
+
+The signed-in Following and Channel Points checks used a packaged preview.
+The automated Following tests cover both Overview and Live using local fixtures.
+The portrait Clips issue was reproduced on signed-in ASMR Clips. The fix is
+covered by a browser fixture based on that layout, including multiple clips
+from one hidden broadcaster, navigation into Clips, reflow and restoration.
+
+## Purplify 1.0.0
 
 Initial compatibility checks ran on 5 December 2026 on Windows with
 Playwright 1.64.1, Google Chrome 158.0.8127.38 and Chromium 105.0.5195.19.
 
-## Automated checks
+### Automated checks
 
 | Check | Result |
 | --- | --- |
@@ -22,7 +43,7 @@ count filters, sidebar and chat placement, offline previews, and homepage
 behaviour on local fixtures. Popup rendering tests mock storage. Installed
 extension tests use real browser local storage in a temporary profile.
 
-## Live Twitch checks
+### Live Twitch checks
 
 The four live smoke checks and the 16 additional layout checks ran on Chrome
 158 with the release extension in temporary, signed-out profiles. The live

@@ -14,13 +14,12 @@
 }
 
 /* Outrank Twitch's class-based important display rule on recognised cards. */
-:is(article, [role="article"], [data-a-target="preview-card"])[data-stc-hidden-streamer="true"] {
+:is(article, [role="article"], [data-a-target="preview-card"], [data-a-target^="portrait-clips-card-"])[data-stc-hidden-streamer="true"] {
   display: none !important;
 }
 
-/* Directory and Clips towers reserve space for slots with hidden cards. */
-[data-target="directory-container"] .tw-tower > [data-stc-hidden-streamer-slot="true"],
-.tw-tower > [data-a-target^="clips-card-"][data-stc-hidden-streamer-slot="true"] {
+/* Collapse recognised grid slots as well as the hidden cards they contain. */
+.tw-tower > [data-stc-hidden-streamer-slot="true"] {
   display: none !important;
 }
 

@@ -38,6 +38,7 @@
     hideTopNavAdFree: false,
     hideOfflineChannelBanner: false,
     hideRecentRecaps: false,
+    autoClaimBonusPoints: false,
     sidebarPosition: 'left',
     chatPosition: 'right',
     hiddenStreamers: []
@@ -97,11 +98,17 @@
     'a[data-a-target="preview-card-channel-link"][href]'
   ].join(', ');
 
-  const STREAM_PREVIEW_CARD_SELECTOR = 'article, [role="article"], [data-a-target="preview-card"]';
+  const PORTRAIT_CLIP_GRID_SELECTOR = '[data-a-target="portrait-clip-grid"]';
+  const PORTRAIT_CLIP_CARD_SELECTOR = `${PORTRAIT_CLIP_GRID_SELECTOR} > [data-a-target^="portrait-clips-card-"]`;
+  const PORTRAIT_CLIP_PATH = /^\/[a-z0-9_]{1,25}\/clip\/[^/]+\/?$/i;
+  const STREAM_PREVIEW_CARD_SELECTOR = `article, [role="article"], [data-a-target="preview-card"], ${PORTRAIT_CLIP_CARD_SELECTOR}`;
   const STREAM_PREVIEW_SLOT_SELECTOR = [
     '[data-target="directory-container"] .tw-tower > *',
+    '#following-page-main-content .tw-tower > *',
     '.tw-tower > [data-a-target^="clips-card-"]'
   ].join(', ');
+  const BONUS_POINTS_SUMMARY_SELECTOR = '.community-points-summary';
+  const BONUS_POINTS_BUTTON_SELECTOR = 'button:is([aria-label="Claim Bonus" i], :has(.claimable-bonus__icon))';
   const STREAM_MENU_SELECTOR = '[role="menu"]';
   const STREAM_CARD_OPTIONS_SELECTOR = '[aria-label="Show more options for this channel"]';
   const STREAM_CARD_DIALOG_POPOVER_SELECTOR = '.tw-dialog-layer [role="dialog"][aria-modal="false"] [data-popper-placement]';
@@ -150,11 +157,15 @@
     hideTopNavAdFree: DEFAULTS.hideTopNavAdFree,
     hideOfflineChannelBanner: DEFAULTS.hideOfflineChannelBanner,
     hideRecentRecaps: DEFAULTS.hideRecentRecaps,
+    autoClaimBonusPoints: DEFAULTS.autoClaimBonusPoints,
     sidebarPosition: DEFAULTS.sidebarPosition,
     chatPosition: DEFAULTS.chatPosition,
     hiddenStreamers: []
   };
   let hiddenStreamerSet = new Set();
+  let bonusPointsSummary = null;
+  let observedBonusPointsPath = null;
+  let claimedBonusButton = null;
   let pendingStreamerUpdate = Promise.resolve();
   let observer = null;
   let homepageSyncScheduled = false;
@@ -221,13 +232,14 @@
     return output;
   }
 
-  function usernameFromHref(href) {
+  function usernameFromHref(href, pathPattern) {
     if (!href) return null;
 
     try {
       const url = new URL(href, 'https://www.twitch.tv/');
       const host = url.hostname.toLowerCase();
       if (host !== 'www.twitch.tv' && host !== 'twitch.tv') return null;
+      if (pathPattern && !pathPattern.test(url.pathname)) return null;
 
       const firstSegment = url.pathname.split('/').filter(Boolean)[0];
       if (!firstSegment) return null;
@@ -1164,9 +1176,13 @@
   }
 
   function streamPreviewUsername(card) {
+    // Portrait cards omit the preview link markers. The clip URL names its broadcaster.
+    const isPortraitClip = card.matches(PORTRAIT_CLIP_CARD_SELECTOR);
+    const linkSelector = isPortraitClip ? 'a[href*="/clip/"]' : STREAM_PREVIEW_LINK_SELECTOR;
+    const pathPattern = isPortraitClip ? PORTRAIT_CLIP_PATH : undefined;
     let username = null;
-    for (const anchor of card.querySelectorAll(STREAM_PREVIEW_LINK_SELECTOR)) {
-      const candidate = usernameFromHref(anchor.getAttribute('href'));
+    for (const anchor of card.querySelectorAll(linkSelector)) {
+      const candidate = usernameFromHref(anchor.getAttribute('href'), pathPattern);
       if (!candidate || !/^[a-z0-9_]{1,25}$/.test(candidate) ||
           anchor.closest(STREAM_PREVIEW_CARD_SELECTOR) !== card ||
           (username && candidate !== username)) return null;
@@ -1182,7 +1198,7 @@
     // The tower lays out its direct children. Collapse a slot only if its
     // wrappers lead to one card without any sibling elements or text.
     let item = slot;
-    while (!item.matches(`${STREAM_PREVIEW_CARD_SELECTOR}, .tw-tower, section, [role="region"], [role="list"]`) &&
+    while (!item.matches(`${STREAM_PREVIEW_CARD_SELECTOR}, ${PORTRAIT_CLIP_GRID_SELECTOR}, .tw-tower, section, [role="region"], [role="list"]`) &&
         item.childElementCount === 1 &&
         ![...item.childNodes].some((child) => child.nodeType === Node.TEXT_NODE && child.textContent.trim())) {
       item = item.firstElementChild;
@@ -2146,7 +2162,49 @@
     });
   }
 
+  function claimAvailableBonusPoints() {
+    if (!settings.autoClaimBonusPoints || location.pathname !== observedBonusPointsPath ||
+        !bonusPointsSummary?.isConnected) return;
+
+    const button = bonusPointsSummary.querySelector(BONUS_POINTS_BUTTON_SELECTOR);
+    if (!button || !button.getClientRects().length || getComputedStyle(button).visibility !== 'visible') {
+      claimedBonusButton = null;
+      return;
+    }
+    if (button === claimedBonusButton || button.matches(':disabled, [aria-disabled="true"]')) return;
+
+    // Twitch can redraw an available bonus before removing it after a claim.
+    claimedBonusButton = button;
+    button.click();
+  }
+
+  const bonusPointsObserver = new MutationObserver(claimAvailableBonusPoints);
+
+  function syncBonusPointsObservation() {
+    observedBonusPointsPath = location.pathname;
+    const channel = observedBonusPointsPath.match(/^\/([a-z0-9_]{1,25})\/?$/i)?.[1].toLowerCase();
+    const summary = settings.autoClaimBonusPoints && channel && !RESERVED_PATHS.has(channel)
+      ? document.querySelector(BONUS_POINTS_SUMMARY_SELECTOR) : null;
+    if (summary === bonusPointsSummary) return;
+
+    bonusPointsObserver.disconnect();
+    bonusPointsSummary = summary;
+    if (!summary) return;
+
+    bonusPointsObserver.observe(summary, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-label', 'aria-disabled', 'class', 'disabled', 'hidden', 'style']
+    });
+    claimAvailableBonusPoints();
+  }
+
   function handleMutations(mutations) {
+    if (settings.autoClaimBonusPoints &&
+        (location.pathname !== observedBonusPointsPath || !bonusPointsSummary?.isConnected)) {
+      syncBonusPointsObservation();
+    }
     if (recapShelf || isBrowseRoute()) {
       scheduleRecentRecapsSync();
     }
@@ -2252,6 +2310,7 @@
         'hideTopNavAdFree',
         'hideOfflineChannelBanner',
         'hideRecentRecaps',
+        'autoClaimBonusPoints',
         'hiddenStreamers',
         'sidebarPosition',
         'chatPosition'
@@ -2275,6 +2334,7 @@
       settings.hideTopNavAdFree = stored.hideTopNavAdFree === true;
       settings.hideOfflineChannelBanner = stored.hideOfflineChannelBanner === true;
       settings.hideRecentRecaps = stored.hideRecentRecaps === true;
+      settings.autoClaimBonusPoints = stored.autoClaimBonusPoints === true;
       settings.sidebarPosition = stored.sidebarPosition === 'right' ? 'right' : 'left';
       settings.chatPosition = stored.chatPosition === 'left' ? 'left' : 'right';
       updateHiddenStreamerSet(stored.hiddenStreamers);
@@ -2293,6 +2353,7 @@
       settings.hideTopNavAdFree = DEFAULTS.hideTopNavAdFree;
       settings.hideOfflineChannelBanner = DEFAULTS.hideOfflineChannelBanner;
       settings.hideRecentRecaps = DEFAULTS.hideRecentRecaps;
+      settings.autoClaimBonusPoints = DEFAULTS.autoClaimBonusPoints;
       settings.sidebarPosition = DEFAULTS.sidebarPosition;
       settings.chatPosition = DEFAULTS.chatPosition;
       updateHiddenStreamerSet(DEFAULTS.hiddenStreamers);
@@ -2317,6 +2378,11 @@
       if (changes.hideRecentRecaps) {
         settings.hideRecentRecaps = changes.hideRecentRecaps.newValue === true;
         applyRecentRecapsSetting();
+      }
+
+      if (changes.autoClaimBonusPoints) {
+        settings.autoClaimBonusPoints = changes.autoClaimBonusPoints.newValue === true;
+        syncBonusPointsObservation();
       }
 
       if (changes.replaceHomepage) {
@@ -2400,12 +2466,14 @@
     syncOfflineBanner();
     syncCustomHomepage();
     syncCategorySaveButton();
+    syncBonusPointsObservation();
     // Back/forward navigation schedules these checks directly. Client-side
     // navigation is picked up when Twitch changes the observed DOM; pushState
     // itself does not trigger the MutationObserver.
     window.addEventListener('popstate', scheduleCategorySaveSync);
     window.addEventListener('popstate', scheduleOfflineBannerSync);
     window.addEventListener('popstate', scheduleRecentRecapsSync);
+    window.addEventListener('popstate', syncBonusPointsObservation);
     startStreamCardMenuTracking();
     startObserver();
 

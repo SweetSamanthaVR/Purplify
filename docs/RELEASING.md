@@ -1,18 +1,15 @@
 # Release checklist
 
-The first public release is **1.0.0**. The README, changelog, manifest and
-package versions already use that number.
-
 ## Prepare the repository
 
-- [ ] Review the source, licence, README, privacy notes and [1.0.0 changelog](../CHANGELOG.md#100).
+- [ ] Review the source, licence, README, privacy notes and [changelog](../CHANGELOG.md).
 - [ ] Confirm the README logo, screenshot and **Install Purplify** link render
       correctly on the repository page.
 - [ ] Confirm the repository owner/name and set its description and topics in GitHub.
 - [ ] Enable private vulnerability reporting if available.
 - [ ] Enable branch protection/rules requiring CI when appropriate.
 
-For future releases, update `extension/manifest.json` and `package.json`,
+For each release, update `extension/manifest.json` and `package.json`,
 refresh the lockfile with `npm install --package-lock-only --ignore-scripts`,
 and add a new changelog entry. Keep published tags immutable. Changes to
 unpacked extension identity can affect users' stored settings.
@@ -87,6 +84,12 @@ separately from fixture-based CI.
       in quick succession and confirm their Undo toasts stack. Undo one hide
       and confirm only that streamer returns. Let the other toast expire
       and use the popup to restore that streamer.
+- [ ] On signed-in Twitch Following, hide the first two live streamers and
+      verify the remaining cards move left. Unhide them and verify their order.
+- [ ] On a live channel that offers a bonus, verify the bonus stays available
+      with **Auto-claim bonus Channel Points** off. Enable the setting and check
+      Twitch credits the bonus. Disable any competing auto-claim extensions
+      during the check and restore them afterwards.
 - [ ] Pin Purplify in Chrome. Click its toolbar icon and confirm the popup opens
       and shows the matching icon in its header.
 - [ ] Check homepage links, modified clicks, mini-player and keyboard reordering.
@@ -99,14 +102,13 @@ Record which manual and automated checks were completed in the
 
 ## Publish on GitHub
 
-1. Create the GitHub repository and push this folder's source. If using GitHub's
-   upload UI, include hidden `.github`, `.gitignore` and `.gitattributes` files.
-   Do not upload `node_modules/`, `dist/` or private backups as source files.
+1. Push the reviewed source commit to GitHub. Keep `node_modules/`, `dist/` and
+   private backups out of the source history.
 2. Confirm the **CI** workflow passes. A downloaded CI artifact is a test build,
    not automatically a published release.
-3. Create the first release tag, `v1.0.0`, at the reviewed commit.
-4. Open GitHub Releases and draft a release from that tag. Use the 1.0.0
-   changelog entry and link to the installation and validation notes.
+3. Create the matching `v<version>` tag at the commit used to build the ZIP.
+4. Open GitHub Releases and draft a release from that tag. Use its changelog
+   entry and link to the installation and validation notes.
 5. Attach the generated ZIP and matching `.sha256` file. Download/extract the
    attached ZIP once to confirm it loads, then publish when ready.
 

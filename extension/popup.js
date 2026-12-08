@@ -36,6 +36,7 @@
     hideTopNavAdFree: false,
     hideOfflineChannelBanner: false,
     hideRecentRecaps: false,
+    autoClaimBonusPoints: false,
     sidebarPosition: 'left',
     chatPosition: 'right',
     hiddenStreamers: []
@@ -55,7 +56,11 @@
     'hideSaveYourStreak',
     'hideTopNavAdFree',
     'hideOfflineChannelBanner',
-    'hideRecentRecaps'
+    'hideRecentRecaps',
+    'autoClaimBonusPoints'
+  ]);
+  const OPTIONAL_BOOLEAN_BACKUP_KEYS = new Set([
+    'hideOfflineChannelBanner', 'hideRecentRecaps', 'autoClaimBonusPoints'
   ]);
 
   const hideAllViewCounts = document.getElementById('hideAllViewCounts');
@@ -81,6 +86,7 @@
   const hideTopNavAdFree = document.getElementById('hideTopNavAdFree');
   const hideOfflineChannelBanner = document.getElementById('hideOfflineChannelBanner');
   const hideRecentRecaps = document.getElementById('hideRecentRecaps');
+  const autoClaimBonusPoints = document.getElementById('autoClaimBonusPoints');
   const streamerForm = document.getElementById('streamerForm');
   const streamerInput = document.getElementById('streamerInput');
   const streamerSearchControls = document.getElementById('streamerSearchControls');
@@ -230,8 +236,8 @@
 
     BOOLEAN_SETTING_KEYS.forEach((key) => {
       if (!Object.prototype.hasOwnProperty.call(source, key)) {
-        // Older backups predate these optional filters.
-        if (key === 'hideOfflineChannelBanner' || key === 'hideRecentRecaps') {
+        // Older backups predate these settings.
+        if (OPTIONAL_BOOLEAN_BACKUP_KEYS.has(key)) {
           imported[key] = DEFAULTS[key];
           return;
         }
@@ -545,6 +551,7 @@
     hideTopNavAdFree.checked = settings.hideTopNavAdFree === true;
     hideOfflineChannelBanner.checked = settings.hideOfflineChannelBanner === true;
     hideRecentRecaps.checked = settings.hideRecentRecaps === true;
+    autoClaimBonusPoints.checked = settings.autoClaimBonusPoints === true;
     hiddenStreamers = normaliseHiddenStreamers(settings.hiddenStreamers);
 
     updateMasterCheckbox();
@@ -651,6 +658,7 @@
   bindBooleanSetting(hideTopNavAdFree, 'hideTopNavAdFree');
   bindBooleanSetting(hideOfflineChannelBanner, 'hideOfflineChannelBanner');
   bindBooleanSetting(hideRecentRecaps, 'hideRecentRecaps');
+  bindBooleanSetting(autoClaimBonusPoints, 'autoClaimBonusPoints');
 
   exportSettings.addEventListener('click', async () => {
     setBackupMessage('');
