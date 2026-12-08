@@ -8,15 +8,16 @@ const { after, afterEach, before, test } = require('node:test');
 const { chromium } = require('playwright');
 const root = path.resolve(__dirname, '../..');
 const extension = path.join(root, 'extension');
+const { version } = require('../../extension/manifest.json');
 const output = path.join(root, 'test-results');
 fs.mkdirSync(output, { recursive: true });
 
 async function mockStorage(page, initial) {
-  await page.addInitScript((initial) => {
+  await page.addInitScript(({ initial, version }) => {
     const data = structuredClone(initial);
     const listeners = [];
     window.chrome = {
-      runtime: { getManifest: () => ({ version: '1.0.0' }) },
+      runtime: { getManifest: () => ({ version }) },
       storage: {
         local: {
           async get(keys) {
@@ -35,7 +36,7 @@ async function mockStorage(page, initial) {
         onChanged: { addListener: (listener) => listeners.push(listener) }
       }
     };
-  }, initial);
+  }, { initial, version });
 }
 
 let browser;
@@ -166,26 +167,33 @@ test('settings export and restore, including older and large backups', async () 
   const populated = await popup({ homepageCategories: categories });
   // Exercise the real export and file-import handlers, including confirmation.
   const hideRecaps = populated.getByRole('checkbox', { name: 'Hide Recent Recaps' });
+  const autoClaim = populated.getByRole('checkbox', { name: 'Auto-claim bonus Channel Points' });
   assert.equal(await hideRecaps.isChecked(), false);
   await hideRecaps.check();
+  await autoClaim.check();
   const downloadPromise = populated.waitForEvent('download');
   await populated.getByRole('button', { name: 'Export settings' }).click();
   const download = await downloadPromise;
   const backup = fs.readFileSync(await download.path());
   assert.equal(JSON.parse(backup).settings.hideRecentRecaps, true);
+  assert.equal(JSON.parse(backup).settings.autoClaimBonusPoints, true);
   populated.on('dialog', (dialog) => dialog.accept());
   await hideRecaps.uncheck();
+  await autoClaim.uncheck();
   await populated.locator('#importSettingsFile').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: backup });
   await populated.waitForFunction(() => document.querySelector('#backupMessage').textContent === 'Settings imported successfully.');
   assert.equal(await hideRecaps.isChecked(), true);
+  assert.equal(await autoClaim.isChecked(), true);
   assert.equal(await populated.locator('#categoryList li').count(), 3);
   const olderBackup = JSON.parse(backup);
   delete olderBackup.settings.hideRecentRecaps;
+  delete olderBackup.settings.autoClaimBonusPoints;
   await populated.locator('#importSettingsFile').setInputFiles({
     name: 'older-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(olderBackup))
   });
   await populated.waitForFunction(() => document.querySelector('#backupMessage').textContent === 'Settings imported successfully.');
   assert.equal(await hideRecaps.isChecked(), false);
+  assert.equal(await autoClaim.isChecked(), false);
   await populated.getByRole('heading', { name: 'Homepage', exact: true }).evaluate((element) => element.scrollIntoView({ block: 'start' }));
   await populated.screenshot({ path: path.join(output, 'popup-populated.png') });
 

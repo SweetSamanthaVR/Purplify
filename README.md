@@ -48,10 +48,14 @@ the release ZIP, use the backup controls to move your settings between them.
 - **Navigation:** choose left or right navigation; hide Stories, Live Channels,
   Recommended Categories, Viewers Also Watch, and Save your Streak.
 - **Chat:** position Twitch's existing chat on either side of supported players.
+  Turn on **Auto-claim bonus Channel Points** under **Stream chat** in the popup
+  to collect the bonus Twitch offers while you watch. This setting starts off.
 - **Channel pages:** optionally hide the offline banner on Home, About, Clips,
   Videos and Schedule. Hidden previews are paused and live playback takes over
   when a channel goes live.
 - **Streamers:** hide selected streamer cards in supported sidebars and listings.
+  On supported Following, Browse and Clips grids, including portrait Clips,
+  remaining cards fill the gaps and unhidden cards return to their original positions.
   Add names manually or through supported stream-card menus. Each card-menu hide
   shows an **Undo** button in the top-right corner for five seconds. Rapid hides
   stack their own messages.
@@ -77,9 +81,9 @@ background scraping. Read [Privacy](PRIVACY.md) for details.
 
 Use **Export settings** before moving to another browser profile. **Import
 settings** validates a `purplify-settings` schema-version-1 backup and asks before
-replacing current settings. Earlier native backups without chat-position or
-offline-banner settings remain supported. Category order is retained; newly
-hidden streamers are placed first.
+replacing current settings. Earlier Purplify backups remain supported. Backups
+made before 1.1.0 restore with bonus auto-claim off. Purplify preserves category
+order and puts newly hidden streamers first.
 
 Old Sweet's Twitch Customiser backups are a different format. A legacy converter
 is **not included** in this repository or release ZIP. Do not uninstall the old
@@ -97,8 +101,8 @@ extension until you have kept its backup and checked your migration separately.
   other categories can be added manually.
 - Filtering hides cards locally; it does not block users on Twitch. Direct visits
   to their channels still work.
-- Directory and Clips filtering target recognised cards. Use the popup to hide
-  a streamer when their card menu does not offer the shortcut.
+- Following, directory and Clips filtering target recognised cards. Use the
+  popup to hide a streamer when their card menu does not offer the shortcut.
 - Homepage categories are shortcuts, not live stream shelves. Twitch controls
   its native mini-player; preserving it depends on the current layout.
 - Simultaneous list edits across tabs are not transactional and can require a retry.
@@ -151,10 +155,11 @@ npm run test:ui
 ```
 
 The browser suite uses local test pages. It covers count filters, sidebar and
-chat placement, recap and offline banner filters, top navigation, the hidden
-streamer list and card menu, homepage shortcuts and editing, and settings
-backups. Each test reports its name. Look in `test-results/` for popup and
-homepage screenshots. To rerun just one area, match part of its test name.
+chat placement, bonus auto-claim, recap and offline banner filters, top
+navigation, the hidden streamer list and card menu, grid reflow, homepage
+shortcuts and editing, and settings backups. Each test reports its name. Look
+in `test-results/` for popup and homepage screenshots. To rerun just one area,
+match part of its test name.
 
 ```sh
 node --test --test-name-pattern=homepage tests/browser/*.test.cjs
@@ -174,7 +179,8 @@ the theatre player. A skip means Twitch
 didn't supply a usable test case. A failure can mean Twitch changed a layout or
 Purplify behaved unexpectedly. The release checklist explains the results,
 alternate channel settings and the manual checks for the pinned Chrome popup
-and Twitch's signed-in card menu. [Release checklist](docs/RELEASING.md)
+and Twitch's signed-in card menu, Following grid and Channel Points bonus.
+[Release checklist](docs/RELEASING.md)
 
 See [Contributing](CONTRIBUTING.md), [Architecture](docs/ARCHITECTURE.md)
 and the [release checklist](docs/RELEASING.md).

@@ -276,6 +276,182 @@ test('hidden Twitch clips release their grid slots and unhidden clips restore th
   }
 });
 
+test('hidden broadcasters are filtered from the portrait Clips grid without leaving gaps', async t => {
+  const portraitCard = (index, username) => `<div data-a-target="portrait-clips-card-${index}">
+    <div><a href="/${username}/clip/Example${index}">Thumbnail ${index}</a></div>
+    <div><a href="/${username}/clips">${username}</a></div>
+  </div>`;
+  const { popup, page } = await setup(t, () => `<!doctype html>
+    <style>
+      [data-a-target="portrait-clip-grid"] { display: grid; grid-template-columns: repeat(3, 200px); }
+      [data-a-target^="portrait-clips-card-"] { display: flex !important; flex-direction: column; }
+    </style>
+    <main>
+      <button id="clips" type="button">Clips</button>
+      <a href="/example/clip/FeaturedClip">Unrelated clip link</a>
+      <template id="portrait-grid">
+        <h2>Popular Clips</h2>
+        <div data-a-target="portrait-clip-grid">
+          ${portraitCard(0, 'Example')}
+          ${portraitCard(1, 'example')}
+          ${portraitCard(2, 'neighbour')}
+          <div data-a-target="portrait-clips-card-3"><a href="https://example.test/example/clip/External">External clip link</a></div>
+        </div>
+      </template>
+    </main>
+    <script>
+      document.querySelector('#clips').addEventListener('click', () => {
+        history.pushState({}, '', '/directory/category/asmr/clips?range=7d');
+        document.querySelector('main').append(document.querySelector('#portrait-grid').content.cloneNode(true));
+      });
+    </script>`);
+  const form = popup.locator('#streamerForm');
+  await form.getByRole('textbox').fill('example');
+  await form.getByRole('button', { name: 'Add' }).click();
+  await expect(popup.getByRole('button', { name: 'Remove example', exact: true })).toBeVisible();
+  await page.goto(twitch + '/directory/category/asmr');
+  await page.getByRole('button', { name: 'Clips', exact: true }).click();
+  const grid = page.locator('[data-a-target="portrait-clip-grid"]');
+  const first = grid.locator('[data-a-target="portrait-clips-card-0"]');
+  const second = grid.locator('[data-a-target="portrait-clips-card-1"]');
+  const third = grid.locator('[data-a-target="portrait-clips-card-2"]');
+  await expect(first).toHaveCount(1);
+  await expect(first).toBeHidden();
+  await expect(second).toBeHidden();
+  const left = (await grid.boundingBox()).x;
+  await expect.poll(async () => (await third.boundingBox())?.x).toBe(left);
+  await expect(page.getByRole('heading', { name: 'Popular Clips' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'External clip link' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Unrelated clip link' })).toBeVisible();
+
+  const thumbnail = first.getByRole('link', { name: 'Thumbnail 0', includeHidden: true });
+  await thumbnail.evaluate(link => link.setAttribute('href', '/new_owner/clip/Replacement'));
+  await expect(first).toBeVisible();
+  await thumbnail.evaluate(link => link.setAttribute('href', '/example/clip/Example0'));
+  await expect(first).toBeHidden();
+
+  await popup.getByRole('button', { name: 'Remove example', exact: true }).click();
+  await expect(first).toBeVisible();
+  await expect(second).toBeVisible();
+  await expect.poll(async () => (await third.boundingBox())?.x).toBe(left + 400);
+});
+
+test('Following live cards fill hidden slots and return to order when restored', async t => {
+  const { popup, page } = await setup(t, () => `<!doctype html>
+    <style>
+      .tw-tower { display: flex; flex-wrap: wrap; width: 600px; }
+      .tw-tower > div { flex: 0 0 200px; min-height: 40px; }
+    </style>
+    <main>
+      <h1>Following</h1>
+      <section id="following-page-main-content" aria-label="Main Content">
+        <header id="live-heading" aria-label="Live channels"><h2>Live channels</h2></header>
+        <div aria-labelledby="live-heading">
+          <div class="tw-tower">
+            <div id="first"><div><div><article><a data-a-target="preview-card-channel-link" href="/example">Example</a></article></div></div></div>
+            <div id="second"><div><div><article><a data-a-target="preview-card-channel-link" href="/neighbour">Neighbour</a></article></div></div></div>
+            <div id="third"><div><div><article><a data-a-target="preview-card-channel-link" href="/another">Another</a></article></div></div></div>
+          </div>
+        </div>
+        <div class="tw-tower">
+          <div><h2>Other channels</h2>
+            <article><a data-a-target="preview-card-channel-link" href="/example">Example again</a></article>
+          </div>
+        </div>
+      </section>
+    </main>`);
+  const first = page.locator('#first');
+  const second = page.locator('#second');
+  const third = page.locator('#third');
+  const form = popup.locator('#streamerForm');
+  for (const route of ['/directory/following', '/directory/following/live']) {
+    await page.goto(twitch + route);
+    const start = (await first.boundingBox()).x;
+    const original = (await third.boundingBox()).x;
+    assert.ok(original > start);
+    for (const channel of ['example', 'neighbour']) {
+      await form.getByRole('textbox').fill(channel);
+      await form.getByRole('button', { name: 'Add' }).click();
+    }
+    await expect(first).toBeHidden();
+    await expect(second).toBeHidden();
+    await expect.poll(async () => (await third.boundingBox())?.x).toBe(start);
+    await expect(page.getByRole('heading', { name: 'Other channels' })).toBeVisible();
+    for (const channel of ['example', 'neighbour']) {
+      await popup.getByRole('button', { name: `Remove ${channel}`, exact: true }).click();
+    }
+    await expect(first).toBeVisible();
+    await expect(second).toBeVisible();
+    await expect.poll(async () => (await third.boundingBox())?.x).toBe(original);
+  }
+});
+
+test('bonus Channel Points require opt-in and only claim available Twitch bonus buttons once', async t => {
+  const { popup, page } = await setup(t, () => `<!doctype html>
+    <main>
+      <span id="viewer-count" data-a-target="animated-channel-viewers-count">123</span>
+      <button id="outside" aria-label="Claim Bonus">Outside chat</button>
+      <div class="community-points-summary">
+        <button id="balance" aria-label="Channel Points">200</button>
+        <button id="bonus" aria-label="Claim Bonus">Claim</button>
+      </div>
+    </main>
+    <script>
+      window.claimClicks = [];
+      document.addEventListener('click', event => window.claimClicks.push(event.target.closest('button')?.id));
+    </script>`);
+  const control = popup.getByRole('checkbox', { name: 'Auto-claim bonus Channel Points' });
+  const clicks = () => page.evaluate(() => window.claimClicks);
+  await expect(control).not.toBeChecked();
+  await popup.locator('#hideCurrentStreamViewerCount').check();
+  await page.goto(twitch + '/example');
+  await expect(page.locator('#viewer-count')).toBeHidden();
+  assert.deepEqual(await clicks(), []);
+
+  await control.check();
+  await expect.poll(clicks).toEqual(['bonus']);
+  await page.evaluate(() => document.getElementById('bonus').classList.add('redrawn'));
+  assert.deepEqual(await clicks(), ['bonus']);
+
+  await page.evaluate(() => {
+    document.getElementById('bonus').remove();
+    document.querySelector('.community-points-summary').insertAdjacentHTML('beforeend',
+      '<button id="next-bonus" aria-label="Bonus abholen" disabled><span class="claimable-bonus__icon"></span></button>');
+  });
+  assert.deepEqual(await clicks(), ['bonus']);
+  await page.evaluate(() => { document.getElementById('next-bonus').disabled = false; });
+  await expect.poll(clicks).toEqual(['bonus', 'next-bonus']);
+  await page.evaluate(() => { document.getElementById('next-bonus').hidden = true; });
+  await page.evaluate(() => { document.getElementById('next-bonus').hidden = false; });
+  await expect.poll(clicks).toEqual(['bonus', 'next-bonus', 'next-bonus']);
+
+  await page.evaluate(() => {
+    document.querySelector('.community-points-summary').outerHTML =
+      '<div class="community-points-summary"><button id="remounted" aria-label="Claim Bonus">Claim</button></div>';
+  });
+  await expect.poll(clicks).toEqual(['bonus', 'next-bonus', 'next-bonus', 'remounted']);
+
+  await popup.reload();
+  await expect(control).toBeChecked();
+  await page.goto(twitch + '/directory/following');
+  await expect(page.locator('#viewer-count')).toBeHidden();
+  assert.deepEqual(await clicks(), []);
+
+  await page.goto(twitch + '/example');
+  await expect.poll(clicks).toEqual(['bonus']);
+  await control.uncheck();
+  await expect.poll(() => popup.evaluate(async () => (await chrome.storage.local.get('autoClaimBonusPoints')).autoClaimBonusPoints)).toBe(false);
+  await page.evaluate(() => {
+    document.getElementById('bonus').remove();
+    document.querySelector('.community-points-summary').insertAdjacentHTML('beforeend',
+      '<button id="after-disable" aria-label="Claim Bonus">Claim</button>');
+  });
+  assert.deepEqual(await clicks(), ['bonus']);
+  await page.reload();
+  await expect(page.locator('#viewer-count')).toBeHidden();
+  assert.deepEqual(await clicks(), []);
+});
+
 test('offline banner and VOD collapse together and the edge matches the page', async t => {
   const { popup, page } = await setup(t, pathname => {
     if (pathname === '/videos/123') {

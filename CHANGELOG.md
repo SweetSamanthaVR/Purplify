@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0
+
+- Added **Auto-claim bonus Channel Points** under **Stream chat**. The option
+  starts off. When enabled, Purplify claims the bonus Twitch offers while you
+  watch.
+- Fixed gaps on **Following** when streamers are hidden. The remaining live
+  cards move left to fill the empty slots, and unhidden cards return to their
+  original positions.
+- Fixed hidden streamers appearing in Twitch’s **portrait Clips** grid.
+  Their clips are removed from the grid and the remaining clips fill the gaps.
+
 ## 1.0.0
 
 First public release of Purplify for Chrome.
