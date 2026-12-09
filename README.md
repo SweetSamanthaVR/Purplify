@@ -54,8 +54,9 @@ the release ZIP, use the backup controls to move your settings between them.
   Videos and Schedule. Hidden previews are paused and live playback takes over
   when a channel goes live.
 - **Streamers:** hide selected streamer cards in supported sidebars and listings.
-  On supported Following, Browse and Clips grids, including portrait Clips,
-  remaining cards fill the gaps and unhidden cards return to their original positions.
+  On supported Following, Browse, Videos and Clips grids, including portrait
+  Clips, remaining cards fill the gaps and unhidden cards return to their
+  original positions. Filtering also applies to supported video search results.
   Add names manually or through supported stream-card menus. Each card-menu hide
   shows an **Undo** button in the top-right corner for five seconds. Rapid hides
   stack their own messages.

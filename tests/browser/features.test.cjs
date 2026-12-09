@@ -336,6 +336,103 @@ test('hidden broadcasters are filtered from the portrait Clips grid without leav
   await expect.poll(async () => (await third.boundingBox())?.x).toBe(left + 400);
 });
 
+test('VOD filtering uses the broadcaster link and collapses recognised slots', async t => {
+  const card = (id, media, channel) => `<article id="${id}">
+    <a data-a-target="preview-card-image-link" href="${media}">Watch</a>
+    ${channel ? `<a data-a-target="preview-card-channel-link" href="${channel}">Broadcaster</a>` : ''}
+  </article>`;
+  const { popup, page } = await setup(t, pathname => {
+    const channelHome = pathname === '/sample_channel';
+    const slot = (id, index, contents) =>
+      `<div id="${id}" ${channelHome ? '' : `data-a-target="video-tower-card-${index}"`}>${contents}</div>`;
+    return `<!doctype html><style>
+      .tw-tower { display: flex; flex-wrap: wrap; width: 600px; }
+      .tw-tower > div { flex: 0 0 200px; min-height: 40px; }
+    </style><main>
+      <section ${channelHome ? 'data-a-target="home-shelf-title-vods"' : ''}>
+        <h2>Videos</h2>
+        <div class="tw-tower">
+          ${slot('first', 0, card('hidden-vod', '/videos/1234?filter=archives', '/sample_channel'))}
+          ${slot('second', 1, card('other-vod', '/videos/2345', '/visible_channel'))}
+          ${slot('third', 2, card('unattributed', '/videos/3456', ''))}
+        </div>
+      </section>
+      <aside>
+        ${card('external', 'https://example.test/videos/4567', '/sample_channel')}
+        ${card('invalid', '/videos/not-a-number', '/sample_channel')}
+        ${card('conflicting', '/visible_channel', '/sample_channel')}
+        ${card('conflicting-vod', '/videos/5678', '/sample_channel').replace('</article>',
+          '<a data-a-target="preview-card-channel-link" href="/visible_channel">Conflicting broadcaster</a></article>')}
+      </aside>
+      <template id="more">${slot('later', 3, card('later-vod', '/videos/6789', '/sample_channel'))}</template>
+    </main>`;
+  });
+  const form = popup.locator('#streamerForm');
+  const first = page.locator('#first');
+  const second = page.locator('#second');
+  for (const route of ['/directory/category/example-one/videos/all', '/directory/category/example-two/videos/archive',
+    '/sample_channel/videos', '/sample_channel']) {
+    await page.goto(twitch + route);
+    const start = (await first.boundingBox()).x;
+    const original = (await second.boundingBox()).x;
+    assert.ok(original > start);
+    await form.getByRole('textbox').fill('sample_channel');
+    await form.getByRole('button', { name: 'Add' }).click();
+    await expect(first).toBeHidden();
+    await expect.poll(async () => (await second.boundingBox())?.x).toBe(start);
+    for (const id of ['unattributed', 'external', 'invalid', 'conflicting', 'conflicting-vod']) {
+      await expect(page.locator('#' + id)).toBeVisible();
+    }
+    await page.evaluate(() => document.querySelector('.tw-tower').append(document.querySelector('#more').content.cloneNode(true)));
+    await expect(page.locator('#later')).toHaveCount(1);
+    await expect(page.locator('#later')).toBeHidden();
+    const owner = page.locator('#hidden-vod [data-a-target="preview-card-channel-link"]');
+    await owner.evaluate(link => link.setAttribute('href', '/visible_channel'));
+    await expect(first).toBeVisible();
+    await owner.evaluate(link => link.setAttribute('href', '/sample_channel'));
+    await expect(first).toBeHidden();
+    await popup.getByRole('button', { name: 'Remove sample_channel', exact: true }).click();
+    await expect(first).toBeVisible();
+    await expect(page.locator('#later')).toBeVisible();
+    await expect.poll(async () => (await second.boundingBox())?.x).toBe(original);
+  }
+});
+
+test('video search uses only matching broadcaster video links inside each result', async t => {
+  const card = (id, first, second) => `<div data-a-target="search-result-video" id="${id}">
+    <a href="${first}">Thumbnail</a><a href="${second}">Title</a>
+    <a href="/directory/category/example">Category</a>
+  </div>`;
+  const { popup, page } = await setup(t, () => `<!doctype html>
+    <style>[data-a-target="search-result-video"] { display: flex !important; min-height: 40px; }</style>
+    <main class="search-results">
+      <div><div>${card('hide', '/sample_channel/video/123', '/Sample_Channel/video/123')}</div></div>
+      <div><div>${card('keep', '/visible_channel/video/456', '/visible_channel/video/456')}</div></div>
+      ${card('mixed', '/sample_channel/video/789', '/visible_channel/video/789')}
+      ${card('external', '/sample_channel/video/789', 'https://example.test/sample_channel/video/789')}
+      ${card('nonstandard-port', '/sample_channel/video/789', 'https://www.twitch.tv:444/sample_channel/video/789')}
+      ${card('malformed', '/sample_channel/video/789', '/sample_channel/video/unrecognised')}
+    </main>
+    <aside><a href="/sample_channel/video/999">Unrelated video link</a></aside>`);
+  await page.goto(twitch + '/search?term=example&type=videos');
+  const first = page.locator('#hide');
+  const second = page.locator('#keep');
+  const start = (await first.boundingBox()).y;
+  const original = (await second.boundingBox()).y;
+  const form = popup.locator('#streamerForm');
+  await form.getByRole('textbox').fill('sample_channel');
+  await form.getByRole('button', { name: 'Add' }).click();
+  await expect(first).toBeHidden();
+  await expect.poll(async () => (await second.boundingBox())?.y).toBe(start);
+  for (const id of ['mixed', 'external', 'nonstandard-port', 'malformed']) {
+    await expect(page.locator('#' + id)).toBeVisible();
+  }
+  await expect(page.getByRole('link', { name: 'Unrelated video link' })).toBeVisible();
+  await popup.getByRole('button', { name: 'Remove sample_channel', exact: true }).click();
+  await expect(first).toBeVisible();
+  await expect.poll(async () => (await second.boundingBox())?.y).toBe(original);
+});
+
 test('Following live cards fill hidden slots and return to order when restored', async t => {
   const { popup, page } = await setup(t, () => `<!doctype html>
     <style>

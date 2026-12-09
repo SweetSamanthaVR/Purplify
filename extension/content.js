@@ -93,19 +93,28 @@
     '[data-a-target="side-nav-offline-text"]'
   ].join(', ');
 
+  const STREAM_PREVIEW_IMAGE_LINK_SELECTOR = 'a[data-a-target="preview-card-image-link"][href]';
   const STREAM_PREVIEW_LINK_SELECTOR = [
-    'a[data-a-target="preview-card-image-link"][href]',
+    STREAM_PREVIEW_IMAGE_LINK_SELECTOR,
     'a[data-a-target="preview-card-channel-link"][href]'
   ].join(', ');
 
   const PORTRAIT_CLIP_GRID_SELECTOR = '[data-a-target="portrait-clip-grid"]';
   const PORTRAIT_CLIP_CARD_SELECTOR = `${PORTRAIT_CLIP_GRID_SELECTOR} > [data-a-target^="portrait-clips-card-"]`;
   const PORTRAIT_CLIP_PATH = /^\/[a-z0-9_]{1,25}\/clip\/[^/]+\/?$/i;
-  const STREAM_PREVIEW_CARD_SELECTOR = `article, [role="article"], [data-a-target="preview-card"], ${PORTRAIT_CLIP_CARD_SELECTOR}`;
+  const SEARCH_VIDEO_CARD_SELECTOR = '[data-a-target="search-result-video"]';
+  const SEARCH_VIDEO_PATH = /^\/[a-z0-9_]{1,25}\/video\/\d+\/?$/i;
+  const VOD_PREVIEW_PATH = /^\/videos\/\d+\/?$/i;
+  const STREAM_PREVIEW_CARD_SELECTOR = [
+    'article', '[role="article"]', '[data-a-target="preview-card"]',
+    PORTRAIT_CLIP_CARD_SELECTOR, SEARCH_VIDEO_CARD_SELECTOR
+  ].join(', ');
   const STREAM_PREVIEW_SLOT_SELECTOR = [
     '[data-target="directory-container"] .tw-tower > *',
     '#following-page-main-content .tw-tower > *',
-    '.tw-tower > [data-a-target^="clips-card-"]'
+    '.tw-tower > [data-a-target^="clips-card-"]',
+    '.tw-tower > [data-a-target^="video-tower-card-"]',
+    '[data-a-target="home-shelf-title-vods"] > .tw-tower > *'
   ].join(', ');
   const BONUS_POINTS_SUMMARY_SELECTOR = '.community-points-summary';
   const BONUS_POINTS_BUTTON_SELECTOR = 'button:is([aria-label="Claim Bonus" i], :has(.claimable-bonus__icon))';
@@ -232,23 +241,24 @@
     return output;
   }
 
-  function usernameFromHref(href, pathPattern) {
+  function twitchUrlFromHref(href) {
     if (!href) return null;
 
     try {
       const url = new URL(href, 'https://www.twitch.tv/');
-      const host = url.hostname.toLowerCase();
-      if (host !== 'www.twitch.tv' && host !== 'twitch.tv') return null;
-      if (pathPattern && !pathPattern.test(url.pathname)) return null;
-
-      const firstSegment = url.pathname.split('/').filter(Boolean)[0];
-      if (!firstSegment) return null;
-
-      const username = normaliseUsername(firstSegment);
-      return RESERVED_PATHS.has(username) ? null : username;
+      if (url.protocol !== 'https:' || url.port) return null;
+      return url.hostname === 'www.twitch.tv' || url.hostname === 'twitch.tv' ? url : null;
     } catch {
       return null;
     }
+  }
+
+  function usernameFromPath(pathname) {
+    const firstSegment = pathname?.split('/').filter(Boolean)[0];
+    if (!firstSegment) return null;
+
+    const username = normaliseUsername(firstSegment);
+    return RESERVED_PATHS.has(username) ? null : username;
   }
 
   // Viewer and view count handling.
@@ -1165,7 +1175,7 @@
     if (!anchor) return;
 
     const target = streamerHideTarget(card, anchor);
-    const username = usernameFromHref(anchor.getAttribute('href'));
+    const username = usernameFromPath(twitchUrlFromHref(anchor.getAttribute('href'))?.pathname);
     const shouldHide = Boolean(username && hiddenStreamerSet.has(username));
 
     if (shouldHide) {
@@ -1176,15 +1186,29 @@
   }
 
   function streamPreviewUsername(card) {
-    // Portrait cards omit the preview link markers. The clip URL names its broadcaster.
-    const isPortraitClip = card.matches(PORTRAIT_CLIP_CARD_SELECTOR);
-    const linkSelector = isPortraitClip ? 'a[href*="/clip/"]' : STREAM_PREVIEW_LINK_SELECTOR;
-    const pathPattern = isPortraitClip ? PORTRAIT_CLIP_PATH : undefined;
+    let linkSelector = STREAM_PREVIEW_LINK_SELECTOR;
+    let pathPattern = null;
+    // Portrait Clips and video search carry the broadcaster in the media URL.
+    if (card.matches(PORTRAIT_CLIP_CARD_SELECTOR)) {
+      linkSelector = 'a[href*="/clip/"]';
+      pathPattern = PORTRAIT_CLIP_PATH;
+    } else if (card.matches(SEARCH_VIDEO_CARD_SELECTOR)) {
+      linkSelector = 'a[href*="/video/"]';
+      pathPattern = SEARCH_VIDEO_PATH;
+    }
+
     let username = null;
     for (const anchor of card.querySelectorAll(linkSelector)) {
-      const candidate = usernameFromHref(anchor.getAttribute('href'), pathPattern);
+      if (anchor.closest(STREAM_PREVIEW_CARD_SELECTOR) !== card) return null;
+      const url = twitchUrlFromHref(anchor.getAttribute('href'));
+      if (!url || (pathPattern && !pathPattern.test(url.pathname))) return null;
+
+      // A VOD thumbnail only identifies the video. Its channel link supplies the broadcaster.
+      if (!pathPattern && anchor.matches(STREAM_PREVIEW_IMAGE_LINK_SELECTOR) &&
+          VOD_PREVIEW_PATH.test(url.pathname)) continue;
+
+      const candidate = usernameFromPath(url.pathname);
       if (!candidate || !/^[a-z0-9_]{1,25}$/.test(candidate) ||
-          anchor.closest(STREAM_PREVIEW_CARD_SELECTOR) !== card ||
           (username && candidate !== username)) return null;
       username = candidate;
     }

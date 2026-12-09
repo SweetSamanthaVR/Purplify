@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1
+
+- Fixed hidden streamers' videos appearing in category and channel video grids,
+  offline channel Home shelves and video search results. The remaining videos
+  fill the gaps and hidden videos return when the streamer is unhidden.
+
 ## 1.1.0
 
 - Added **Auto-claim bonus Channel Points** under **Stream chat**. The option
