@@ -24,9 +24,12 @@
   display: none !important;
 }
 
-/* Current stream viewer count. */
+/* Shared viewership shows each viewer count beside a live-status dot. */
 html.stc-hide-current-stream-viewer-count [data-a-target="animated-channel-viewers-count"],
-html.stc-hide-current-stream-viewer-count [data-a-target="channel-viewers-count"] {
+html.stc-hide-current-stream-viewer-count [data-a-target="channel-viewers-count"],
+html.stc-hide-current-stream-viewer-count .tw-dialog-layer [role="dialog"][aria-modal="true"]
+  :is([aria-label="individual-view-count"],
+      div:has(> .tw-channel-status-indicator + div > [aria-label="individual-view-count"])) {
   display: none !important;
 }
 
@@ -36,6 +39,15 @@ html.stc-hide-left-nav-viewer-count [data-a-target="side-nav-live-status"],
 html.stc-hide-left-nav-viewer-count [data-a-target="side-nav-live-status"] .tw-channel-status-indicator,
 html.stc-hide-left-nav-viewer-count [data-a-target="side-nav-live-status"] > span,
 html.stc-hide-left-nav-viewer-count [data-a-target="side-nav-live-status"] span[aria-hidden="true"] {
+  display: none !important;
+}
+
+/* The sidebar collaboration popovers render outside the sidebar. */
+html.stc-hide-left-nav-viewer-count .side-nav-guest-star-tooltip__body
+  :is([aria-label="individual-view-count"],
+      div:has(> .tw-channel-status-indicator + div > [aria-label="individual-view-count"])),
+html.stc-hide-left-nav-viewer-count .side-nav-costreaming-tooltip__body
+  div:has(> .tw-channel-status-indicator + div > span) {
   display: none !important;
 }
 

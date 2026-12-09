@@ -1,5 +1,20 @@
 # Purplify validation
 
+## Purplify 1.1.2
+
+Checked on 9 December 2026 on Windows with Chrome 158.0.8127.108 and
+Playwright 1.65.2. The live checks used the release ZIP in temporary,
+signed-out Chrome profiles.
+
+| Check | Result |
+| --- | --- |
+| Package validation and unit regressions | All integrity checks and 4 unit tests passed |
+| Local browser suite | 47 passed, including discovery grid reflow, navigation to channel tabs, and independent collaboration count filters |
+| Live Twitch release checks | 7 passed. Category Videos and discovery Clips hid and restored cards. Individual channel Videos, Clips, and offline Home kept their cards visible. Both collaboration popovers hid and restored viewer counts and their red dots |
+| Standard live Twitch smoke suite | 4 passed, covering directory filtering, stacked Undo, offline preview audio and tabs, and playback with left chat in theatre mode |
+
+The signed-out Undo check used test menus on real directory cards.
+
 ## Purplify 1.1.1
 
 Checked on 9 December 2026 on Windows with installed Google Chrome and
