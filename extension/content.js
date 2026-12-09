@@ -105,6 +105,8 @@
   const SEARCH_VIDEO_CARD_SELECTOR = '[data-a-target="search-result-video"]';
   const SEARCH_VIDEO_PATH = /^\/[a-z0-9_]{1,25}\/video\/\d+\/?$/i;
   const VOD_PREVIEW_PATH = /^\/videos\/\d+\/?$/i;
+  const CATEGORY_VIDEOS_PATH = /^\/directory\/category\/[^/]+\/videos(?:\/[^/]+)?\/?$/;
+  const CHANNEL_MEDIA_TAB_PATH = /^\/[a-z0-9_]{1,25}\/(?:clips|videos)\/?$/i;
   const STREAM_PREVIEW_CARD_SELECTOR = [
     'article', '[role="article"]', '[data-a-target="preview-card"]',
     PORTRAIT_CLIP_CARD_SELECTOR, SEARCH_VIDEO_CARD_SELECTOR
@@ -112,10 +114,9 @@
   const STREAM_PREVIEW_SLOT_SELECTOR = [
     '[data-target="directory-container"] .tw-tower > *',
     '#following-page-main-content .tw-tower > *',
-    '.tw-tower > [data-a-target^="clips-card-"]',
-    '.tw-tower > [data-a-target^="video-tower-card-"]',
-    '[data-a-target="home-shelf-title-vods"] > .tw-tower > *'
+    '.tw-tower > [data-a-target^="clips-card-"]'
   ].join(', ');
+  const CATEGORY_VIDEO_SLOT_SELECTOR = '.tw-tower > [data-a-target^="video-tower-card-"]';
   const BONUS_POINTS_SUMMARY_SELECTOR = '.community-points-summary';
   const BONUS_POINTS_BUTTON_SELECTOR = 'button:is([aria-label="Claim Bonus" i], :has(.claimable-bonus__icon))';
   const STREAM_MENU_SELECTOR = '[role="menu"]';
@@ -172,6 +173,7 @@
     hiddenStreamers: []
   };
   let hiddenStreamerSet = new Set();
+  let hiddenStreamerPath = location.pathname;
   let bonusPointsSummary = null;
   let observedBonusPointsPath = null;
   let claimedBonusButton = null;
@@ -534,7 +536,7 @@
     return false;
   }
 
-  function isOfflineBannerRoute() {
+  function isChannelProfileRoute() {
     const match = location.pathname.match(/^\/([a-z0-9_]+)(?:\/(?:about|clips|videos|schedule))?\/?$/i);
     return Boolean(match && !RESERVED_PATHS.has(match[1].toLowerCase()));
   }
@@ -542,7 +544,7 @@
   // The channel tabs share an offline profile and banner. A visible live
   // layout takes precedence if Twitch still has the offline profile mounted.
   function offlineChannelRoot() {
-    if (!isOfflineBannerRoute()) return null;
+    if (!isChannelProfileRoute()) return null;
     const liveViews = document.querySelectorAll(
       '#live-channel-stream-information, .channel-root--live'
     );
@@ -636,7 +638,7 @@
   }
 
   function syncOfflineBanner() {
-    const enabled = settings.hideOfflineChannelBanner && isOfflineBannerRoute();
+    const enabled = settings.hideOfflineChannelBanner && isChannelProfileRoute();
     const root = enabled ? offlineChannelRoot() : null;
     observeOfflineChannelMode(enabled
       ? root?.closest('.channel-root') || document.querySelector(':is(main, [role="main"]) .channel-root')
@@ -1186,10 +1188,16 @@
   }
 
   function streamPreviewUsername(card) {
+    const pathname = location.pathname;
+    if (isChannelProfileRoute() && (CHANNEL_MEDIA_TAB_PATH.test(pathname) ||
+        card.closest('[data-a-target="home-shelf-title-vods"]'))) return null;
+    const categoryVideos = CATEGORY_VIDEOS_PATH.test(pathname);
+
     let linkSelector = STREAM_PREVIEW_LINK_SELECTOR;
     let pathPattern = null;
     // Portrait Clips and video search carry the broadcaster in the media URL.
     if (card.matches(PORTRAIT_CLIP_CARD_SELECTOR)) {
+      if (!isBrowseRoute()) return null;
       linkSelector = 'a[href*="/clip/"]';
       pathPattern = PORTRAIT_CLIP_PATH;
     } else if (card.matches(SEARCH_VIDEO_CARD_SELECTOR)) {
@@ -1203,8 +1211,8 @@
       const url = twitchUrlFromHref(anchor.getAttribute('href'));
       if (!url || (pathPattern && !pathPattern.test(url.pathname))) return null;
 
-      // A VOD thumbnail only identifies the video. Its channel link supplies the broadcaster.
-      if (!pathPattern && anchor.matches(STREAM_PREVIEW_IMAGE_LINK_SELECTOR) &&
+      // Category VOD thumbnails identify the video. Their channel links supply the broadcaster.
+      if (categoryVideos && anchor.matches(STREAM_PREVIEW_IMAGE_LINK_SELECTOR) &&
           VOD_PREVIEW_PATH.test(url.pathname)) continue;
 
       const candidate = usernameFromPath(url.pathname);
@@ -1216,7 +1224,10 @@
   }
 
   function syncStreamPreviewSlot(node) {
-    const slot = node.closest(STREAM_PREVIEW_SLOT_SELECTOR);
+    const selector = CATEGORY_VIDEOS_PATH.test(location.pathname)
+      ? `${STREAM_PREVIEW_SLOT_SELECTOR}, ${CATEGORY_VIDEO_SLOT_SELECTOR}`
+      : STREAM_PREVIEW_SLOT_SELECTOR;
+    const slot = node.closest(selector);
     if (!slot) return;
 
     // The tower lays out its direct children. Collapse a slot only if its
@@ -1294,6 +1305,12 @@
 
     document.querySelectorAll(SIDEBAR_SIGNAL_SELECTOR).forEach(inspectSidebarEntry);
     document.querySelectorAll(STREAM_PREVIEW_CARD_SELECTOR).forEach(inspectStreamPreviewCard);
+  }
+
+  function syncHiddenStreamerRoute() {
+    if (hiddenStreamerPath === location.pathname) return;
+    hiddenStreamerPath = location.pathname;
+    if (hiddenStreamerSet.size) rescanHiddenStreamers();
   }
 
   function updateHiddenStreamerSet(value) {
@@ -2225,6 +2242,7 @@
   }
 
   function handleMutations(mutations) {
+    syncHiddenStreamerRoute();
     if (settings.autoClaimBonusPoints &&
         (location.pathname !== observedBonusPointsPath || !bonusPointsSummary?.isConnected)) {
       syncBonusPointsObservation();
@@ -2498,6 +2516,7 @@
     window.addEventListener('popstate', scheduleOfflineBannerSync);
     window.addEventListener('popstate', scheduleRecentRecapsSync);
     window.addEventListener('popstate', syncBonusPointsObservation);
+    window.addEventListener('popstate', syncHiddenStreamerRoute);
     startStreamCardMenuTracking();
     startObserver();
 

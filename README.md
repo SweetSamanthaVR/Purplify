@@ -44,6 +44,8 @@ the release ZIP, use the backup controls to move your settings between them.
 
 - **Counts:** hide stream viewers, sidebar viewers, category totals, stream-card
   viewers, and video, clip and recap views independently of other count groups.
+  The current-stream and sidebar controls also hide the collaboration counts
+  in their respective popovers.
 - **Browse pages:** optionally hide the Recent Recaps carousel on category pages.
 - **Navigation:** choose left or right navigation; hide Stories, Live Channels,
   Recommended Categories, Viewers Also Watch, and Save your Streak.
@@ -54,9 +56,10 @@ the release ZIP, use the backup controls to move your settings between them.
   Videos and Schedule. Hidden previews are paused and live playback takes over
   when a channel goes live.
 - **Streamers:** hide selected streamer cards in supported sidebars and listings.
-  On supported Following, Browse, Videos and Clips grids, including portrait
-  Clips, remaining cards fill the gaps and unhidden cards return to their
-  original positions. Filtering also applies to supported video search results.
+  On supported Following and Browse grids, including category Videos and
+  discovery Clips, remaining cards fill the gaps and unhidden cards return to
+  their original positions. Individual channel pages keep their own videos and
+  clips visible. Filtering also applies to supported video search results.
   Add names manually or through supported stream-card menus. Each card-menu hide
   shows an **Undo** button in the top-right corner for five seconds. Rapid hides
   stack their own messages.

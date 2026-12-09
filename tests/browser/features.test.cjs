@@ -138,6 +138,66 @@ for (const [id, pathname, selectors] of countCases) {
   });
 }
 
+test('collaboration popovers hide the counts and dots with their respective switches', async t => {
+  const viewerCount = (id, individual = true) => `<div id="${id}">
+    <span class="tw-channel-status-indicator">Live</span>
+    <div><span aria-hidden="true" ${individual ? 'aria-label="individual-view-count"' : ''}>42</span></div>
+  </div>`;
+  const { popup, page } = await setup(t, () => `<!doctype html>
+    <main><strong data-a-target="animated-channel-viewers-count">84</strong></main>
+    <template id="popovers">
+      <div class="tw-dialog-layer">
+        <div role="dialog">
+          <div class="side-nav-guest-star-tooltip__body"><a href="/example">Sidebar guest</a>
+            <span id="sidebar-title-status" class="tw-channel-status-indicator">Live</span>
+            ${viewerCount('sidebar-guest-count')}<p>Summary mentions 2 games</p>
+          </div>
+        </div>
+        <div role="dialog">
+          <div class="side-nav-costreaming-tooltip__body"><a href="/example">Sidebar co-streamer</a>
+            ${viewerCount('sidebar-costream-count', false)}
+          </div>
+        </div>
+        <div role="dialog" aria-modal="true"><h2>Total Viewers</h2>
+          <a href="/example">Stream host</a>${viewerCount('stream-host-count')}
+          <a href="/another_channel">Stream guest</a>${viewerCount('stream-guest-count')}
+        </div>
+      </div>
+    </template>`);
+  await page.goto(twitch + '/example');
+  const mount = () => page.locator('#popovers').evaluate(template =>
+    document.body.append(template.content.cloneNode(true)));
+  await mount();
+  const sidebar = page.locator('#sidebar-guest-count, #sidebar-costream-count').locator('span');
+  const stream = page.locator('#stream-host-count, #stream-guest-count').locator('span');
+  const sidebarSetting = popup.locator('#hideLeftNavViewerCount');
+  const streamSetting = popup.locator('#hideCurrentStreamViewerCount');
+  await expect(sidebar.filter({ visible: true })).toHaveCount(4);
+  await expect(stream.filter({ visible: true })).toHaveCount(4);
+
+  await sidebarSetting.check();
+  await expect(sidebar.filter({ visible: true })).toHaveCount(0);
+  await expect(stream.filter({ visible: true })).toHaveCount(4);
+  await streamSetting.check();
+  await expect(stream.filter({ visible: true })).toHaveCount(0);
+  await page.locator('.tw-dialog-layer').evaluate(layer => layer.remove());
+  await mount();
+  await expect(sidebar).toHaveCount(4);
+  await expect(stream).toHaveCount(4);
+  await expect(sidebar.filter({ visible: true })).toHaveCount(0);
+  await expect(stream.filter({ visible: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Stream host' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Sidebar guest' })).toBeVisible();
+  await expect(page.locator('#sidebar-title-status')).toBeVisible();
+  await expect(page.getByText('Summary mentions 2 games')).toBeVisible();
+
+  await sidebarSetting.uncheck();
+  await expect(sidebar.filter({ visible: true })).toHaveCount(4);
+  await expect(stream.filter({ visible: true })).toHaveCount(0);
+  await streamSetting.uncheck();
+  await expect(stream.filter({ visible: true })).toHaveCount(4);
+});
+
 test('a fresh install leaves counts visible until the master switch is enabled', async t => {
   const { popup, page } = await setup(t);
   await page.goto(twitch + '/example');
@@ -236,12 +296,13 @@ test('popup adds a streamer to the hidden list, hides their sidebar card and res
   await expect(hidden).toBeVisible();
 });
 
-test('hidden Twitch clips release their grid slots and unhidden clips restore them', async t => {
+test('landscape discovery Clips reflows and channel Clips keeps its cards in place', async t => {
   const { popup, page } = await setup(t, pathname => `<!doctype html>
     <style>
       .tw-tower { display: flex; flex-wrap: wrap; width: 600px; }
       .tw-tower > div { flex: 0 0 200px; min-height: 40px; }
     </style>
+    <a class="side-nav-card" href="/example">Sidebar channel</a>
     <main ${pathname.startsWith('/directory/') ? 'data-a-target="clips-scroller"' : ''}>
       <h1>Popular Clips</h1>
       <div class="tw-tower">
@@ -259,29 +320,35 @@ test('hidden Twitch clips release their grid slots and unhidden clips restore th
   const first = page.locator('[data-a-target="clips-card-0"]');
   const second = page.locator('[data-a-target="clips-card-1"]');
   const form = popup.locator('#streamerForm');
-  for (const route of ['/directory/category/asmr/clips?range=7d', '/example/clips?range=30d']) {
-    await page.goto(twitch + route);
-    const firstX = (await first.boundingBox()).x;
-    const secondX = (await second.boundingBox()).x;
-    assert.ok(secondX > firstX);
-    await form.getByRole('textbox').fill('example');
-    await form.getByRole('button', { name: 'Add' }).click();
-    await expect(first.locator('article')).toBeHidden();
-    await expect(first).toBeHidden();
-    await expect.poll(async () => (await second.boundingBox())?.x).toBe(firstX);
-    await expect(page.getByRole('heading', { name: 'Popular Clips' })).toBeVisible();
-    await popup.getByRole('button', { name: 'Remove example', exact: true }).click();
-    await expect(first).toBeVisible();
-    await expect.poll(async () => (await second.boundingBox())?.x).toBe(secondX);
-  }
+  await page.goto(twitch + '/directory/category/asmr/clips?range=7d');
+  const firstX = (await first.boundingBox()).x;
+  const secondX = (await second.boundingBox()).x;
+  assert.ok(secondX > firstX);
+  await form.getByRole('textbox').fill('example');
+  await form.getByRole('button', { name: 'Add' }).click();
+  await expect(first.locator('article')).toBeHidden();
+  await expect(first).toBeHidden();
+  await expect.poll(async () => (await second.boundingBox())?.x).toBe(firstX);
+  await expect(page.getByRole('heading', { name: 'Popular Clips' })).toBeVisible();
+  await popup.getByRole('button', { name: 'Remove example', exact: true }).click();
+  await expect(first).toBeVisible();
+  await expect.poll(async () => (await second.boundingBox())?.x).toBe(secondX);
+
+  await form.getByRole('textbox').fill('example');
+  await form.getByRole('button', { name: 'Add' }).click();
+  await expect(first).toBeHidden();
+  await page.goto(twitch + '/example/clips?range=30d');
+  await expect(page.locator('.side-nav-card')).toBeHidden();
+  await expect(first.locator('article')).toBeVisible();
+  await expect.poll(async () => (await second.boundingBox())?.x).toBe(secondX);
 });
 
-test('hidden broadcasters are filtered from the portrait Clips grid without leaving gaps', async t => {
+test('discovery Clips filters hidden broadcasters and channel Clips keeps them visible', async t => {
   const portraitCard = (index, username) => `<div data-a-target="portrait-clips-card-${index}">
     <div><a href="/${username}/clip/Example${index}">Thumbnail ${index}</a></div>
     <div><a href="/${username}/clips">${username}</a></div>
   </div>`;
-  const { popup, page } = await setup(t, () => `<!doctype html>
+  const { popup, page } = await setup(t, pathname => `<!doctype html>
     <style>
       [data-a-target="portrait-clip-grid"] { display: grid; grid-template-columns: repeat(3, 200px); }
       [data-a-target^="portrait-clips-card-"] { display: flex !important; flex-direction: column; }
@@ -300,10 +367,14 @@ test('hidden broadcasters are filtered from the portrait Clips grid without leav
       </template>
     </main>
     <script>
+      function mountClips() {
+        document.querySelector('main').append(document.querySelector('#portrait-grid').content.cloneNode(true));
+      }
       document.querySelector('#clips').addEventListener('click', () => {
         history.pushState({}, '', '/directory/category/asmr/clips?range=7d');
-        document.querySelector('main').append(document.querySelector('#portrait-grid').content.cloneNode(true));
+        mountClips();
       });
+      ${pathname === '/example/clips' ? 'mountClips();' : ''}
     </script>`);
   const form = popup.locator('#streamerForm');
   await form.getByRole('textbox').fill('example');
@@ -330,13 +401,28 @@ test('hidden broadcasters are filtered from the portrait Clips grid without leav
   await thumbnail.evaluate(link => link.setAttribute('href', '/example/clip/Example0'));
   await expect(first).toBeHidden();
 
+  await page.evaluate(() => {
+    history.pushState({}, '', '/example/clips');
+    document.querySelector('main').append(document.createElement('div'));
+  });
+  await expect(first).toBeVisible();
+  await expect(second).toBeVisible();
+  await page.goBack();
+  await expect(first).toBeHidden();
+
   await popup.getByRole('button', { name: 'Remove example', exact: true }).click();
   await expect(first).toBeVisible();
   await expect(second).toBeVisible();
   await expect.poll(async () => (await third.boundingBox())?.x).toBe(left + 400);
+
+  await form.getByRole('textbox').fill('example');
+  await form.getByRole('button', { name: 'Add' }).click();
+  await expect(first).toBeHidden();
+  await page.goto(twitch + '/example/clips');
+  await expect(first).toBeVisible();
 });
 
-test('VOD filtering uses the broadcaster link and collapses recognised slots', async t => {
+test('category Videos filters VODs by broadcaster and leaves channel VODs visible', async t => {
   const card = (id, media, channel) => `<article id="${id}">
     <a data-a-target="preview-card-image-link" href="${media}">Watch</a>
     ${channel ? `<a data-a-target="preview-card-channel-link" href="${channel}">Broadcaster</a>` : ''}
@@ -348,13 +434,16 @@ test('VOD filtering uses the broadcaster link and collapses recognised slots', a
     return `<!doctype html><style>
       .tw-tower { display: flex; flex-wrap: wrap; width: 600px; }
       .tw-tower > div { flex: 0 0 200px; min-height: 40px; }
-    </style><main>
+    </style><a id="sidebar-channel" class="side-nav-card" href="/sample_channel">Sidebar channel</a><main>
       <section ${channelHome ? 'data-a-target="home-shelf-title-vods"' : ''}>
         <h2>Videos</h2>
         <div class="tw-tower">
           ${slot('first', 0, card('hidden-vod', '/videos/1234?filter=archives', '/sample_channel'))}
           ${slot('second', 1, card('other-vod', '/videos/2345', '/visible_channel'))}
           ${slot('third', 2, card('unattributed', '/videos/3456', ''))}
+          ${channelHome || pathname === '/sample_channel/videos'
+            ? '<article id="channel-only-vod"><a data-a-target="preview-card-channel-link" href="/sample_channel">Broadcaster</a></article>'
+            : ''}
         </div>
       </section>
       <aside>
@@ -370,8 +459,7 @@ test('VOD filtering uses the broadcaster link and collapses recognised slots', a
   const form = popup.locator('#streamerForm');
   const first = page.locator('#first');
   const second = page.locator('#second');
-  for (const route of ['/directory/category/example-one/videos/all', '/directory/category/example-two/videos/archive',
-    '/sample_channel/videos', '/sample_channel']) {
+  for (const route of ['/directory/category/example-one/videos/all', '/directory/category/example-two/videos/archive']) {
     await page.goto(twitch + route);
     const start = (await first.boundingBox()).x;
     const original = (await second.boundingBox()).x;
@@ -391,10 +479,33 @@ test('VOD filtering uses the broadcaster link and collapses recognised slots', a
     await expect(first).toBeVisible();
     await owner.evaluate(link => link.setAttribute('href', '/sample_channel'));
     await expect(first).toBeHidden();
+
+    await page.evaluate(() => {
+      history.pushState({}, '', '/sample_channel/videos');
+      document.querySelector('main').append(document.createElement('div'));
+    });
+    await expect(first).toBeVisible();
+    await expect(page.locator('#later')).toBeVisible();
+    await page.goBack();
+    await expect(first).toBeHidden();
+    await expect(page.locator('#later')).toBeHidden();
+
     await popup.getByRole('button', { name: 'Remove sample_channel', exact: true }).click();
     await expect(first).toBeVisible();
     await expect(page.locator('#later')).toBeVisible();
     await expect.poll(async () => (await second.boundingBox())?.x).toBe(original);
+  }
+
+  await form.getByRole('textbox').fill('sample_channel');
+  await form.getByRole('button', { name: 'Add' }).click();
+  await expect(first).toBeHidden();
+  for (const route of ['/sample_channel/videos', '/sample_channel']) {
+    await page.goto(twitch + route);
+    await expect(page.locator('#sidebar-channel')).toBeHidden();
+    await expect(first).toBeVisible();
+    await expect(second).toBeVisible();
+    await expect(page.locator('#channel-only-vod')).toBeVisible();
+    await expect(first).not.toHaveAttribute('data-stc-hidden-streamer-slot', 'true');
   }
 });
 

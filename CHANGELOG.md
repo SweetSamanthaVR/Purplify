@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.2
+
+- Hidden-streamer filtering and grid reflow apply on category Videos and
+  discovery Clips. Videos and clips stay visible on individual channel tabs,
+  and recent broadcasts stay visible on offline channel Home pages.
+- Hide collaboration viewer counts and their red dots in the current stream
+  and sidebar popovers when their respective viewer-count filters are enabled.
+
 ## 1.1.1
 
 - Fixed hidden streamers' videos appearing in category and channel video grids,

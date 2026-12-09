@@ -77,8 +77,13 @@ separately from fixture-based CI.
       through Twitch and through back/forward history.
 - [ ] Check sidebar/chat on both sides, collapsed panels, resize and theatre mode.
 - [ ] Check hidden counts, cards, menus and preview audio.
-- [ ] Hide a streamer from a category Clips grid and a channel Clips grid.
-      Verify the gaps close and the clips return when the streamer is unhidden.
+- [ ] Hide a streamer on category Videos and discovery Clips. Verify the grids
+      fill the gaps and the cards return when the streamer is unhidden. On the
+      broadcaster's own Videos and Clips tabs and offline Home shelves, verify
+      the cards stay visible while the broadcaster is hidden.
+- [ ] On a live collaboration, toggle the current stream and sidebar viewer
+      counts independently. Verify the per-channel counts and their red dots
+      in the stream and sidebar popovers follow their respective settings.
 - [ ] On signed-in Twitch, open a stream card's menu and hide the streamer.
       Confirm the menu closes and the grid fills the gap. Hide two streamers
       in quick succession and confirm their Undo toasts stack. Undo one hide
