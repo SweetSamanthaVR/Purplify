@@ -14,7 +14,8 @@
 }
 
 /* Outrank Twitch's class-based important display rule on recognised cards. */
-:is(article, [role="article"], [data-a-target="preview-card"], [data-a-target^="portrait-clips-card-"])[data-stc-hidden-streamer="true"] {
+:is(article, [role="article"], [data-a-target="preview-card"], [data-a-target^="portrait-clips-card-"],
+    [data-a-target="search-result-video"])[data-stc-hidden-streamer="true"] {
   display: none !important;
 }
 

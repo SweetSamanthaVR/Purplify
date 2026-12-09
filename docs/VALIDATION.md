@@ -1,5 +1,18 @@
 # Purplify validation
 
+## Purplify 1.1.1
+
+Checked on 9 December 2026 on Windows with installed Google Chrome and
+Playwright 1.65.2.
+
+- Browser fixtures cover category and channel Videos, offline channel Home
+  and video search. They verify hiding, restoration, grid reflow, recycled cards
+  and newly inserted videos. The regression cases also protect ambiguous cards
+  and cards with missing broadcasters.
+- Live Twitch verification in disposable Chrome profiles covered multiple
+  categories, channel Videos, offline channel Home and search. Hidden videos
+  stayed hidden after reload and returned when unhidden.
+
 ## Purplify 1.1.0
 
 Checked on 8 December 2026 on Windows with Playwright 1.65.2 and Chrome
